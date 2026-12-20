@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+vendor/core/target/
+.tooling/
+artifacts/
+*.log
+
+**/credentials.dpapi
+**/credentials.tmp

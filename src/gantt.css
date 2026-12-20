@@ -1,0 +1,61 @@
+.gantt {
+  --gt-done:#107562;
+  --gt-late:#b33c2b;
+  --gt-sub:color-mix(in srgb,var(--text) 55%,var(--muted));
+  --gt-head:color-mix(in srgb,var(--surface-soft) 65%,var(--surface));
+  container-type:inline-size;
+  margin-bottom:22px;
+  min-width:0;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface);
+  overflow:clip;
+  font-variant-numeric:tabular-nums;
+}
+[data-theme=dark] .gantt { --gt-done:#58ceb3; --gt-late:#ff9d8e }
+.gantt>h2,.gantt>p { padding:15px 18px }
+.gantt>p { padding-top:0;color:var(--gt-sub) }
+.gt-heading,.gt-key { display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:16px 18px 0 }
+.gt-heading h2 { margin-right:auto }
+.gt-heading span { font-size:12px }
+.gt-heading b { color:var(--gt-late) }
+.gt-heading progress { width:105px;height:7px;accent-color:var(--gt-done) }
+.gt-key { padding:10px 18px 15px;color:var(--gt-sub);font-size:11.5px }
+.gt-key span { display:flex;align-items:center;gap:6px }
+.gt-key span::before { content:'';width:16px;height:7px;border-radius:2px;background:var(--accent) }
+.gt-key span:nth-child(2)::before { background:var(--gt-done) }
+.gt-key span:nth-child(3)::before { background:var(--gt-late) }
+.gt-key span:nth-child(4)::before,.gt-plan { background:color-mix(in srgb,var(--accent) 16%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 40%,var(--surface)) }
+.gt-key span:last-child::before,.gt-due { background:var(--surface);border:2px solid var(--text);width:8px;height:8px;transform:rotate(45deg);border-radius:1px }
+.gt-scroll { overflow:auto;max-height:min(60vh,630px);scroll-padding-top:64px;isolation:isolate }
+.gt-scroll:focus-visible,.gantt .gt-row:focus-visible { outline:2px solid var(--accent);outline-offset:-2px }
+.gt-grid { --gt-label:clamp(224px,32cqw,345px);min-width:calc(var(--gt-label) + 455px) }
+.gt-axis,.gantt .gt-row { display:grid;grid-template-columns:var(--gt-label) minmax(0,1fr);gap:0;align-items:stretch;border:0;border-top:1px solid var(--line);text-align:left;width:100%;padding:0;border-radius:0;color:var(--text) }
+.gt-axis { position:sticky;top:0;z-index:3;background:var(--gt-head);font-size:11px;box-shadow:0 1px var(--line) }
+.gt-axis>strong,.gt-name { position:sticky;left:0;z-index:2;background:inherit;align-content:center;border-right:1px solid var(--line);padding:10px 16px }
+.gt-axis>strong { font-size:12px }
+.gantt .gt-row { --ink:var(--accent);background:var(--surface);transform:none }
+.gantt .gt-row:is(:hover,:focus-visible) { background:var(--gt-head);box-shadow:none }
+.gt-row[data-state=done] { --ink:var(--gt-done) }
+.gt-row[data-state=overdue] { --ink:var(--gt-late) }
+.gt-name { display:grid;gap:2px;min-width:0;font-size:11.5px;color:var(--gt-sub);line-height:1.35 }
+.gt-name>strong,.gt-name>span:not(.gt-dates) { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.gt-name>strong { font-size:13px;color:var(--text) }
+.gt-name small { font-weight:500;margin-right:5px;color:var(--gt-sub);font-size:11px }
+.gt-name b { color:var(--ink);font-weight:650 }
+.gt-dates { font-size:11px;text-wrap:pretty }
+.gt-track { display:block;position:relative;background:linear-gradient(to right,transparent calc(50% - .5px),var(--line) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)) 0 0 / calc(100% / 7) 100% }
+.gt-track::after { content:'';position:absolute;top:0;bottom:0;left:var(--today);border-left:1.5px dashed var(--accent);pointer-events:none }
+.gt-axis .gt-track { background:none;display:grid;grid-template-columns:repeat(7,1fr);text-align:center;padding:25px 0 6px }
+.gt-axis small { display:block;font-size:10px;color:var(--gt-sub) }
+.gt-axis .gt-track::after { display:none }
+.gt-axis b { position:absolute;top:0;left:clamp(47px,var(--today),100% - 47px);width:94px;transform:translateX(-50%);background:var(--accent);color:var(--surface);border-radius:0 0 5px 5px;line-height:20px;font-weight:650 }
+.gt-track i { display:block;position:absolute;top:50%;border-radius:3px }
+.gt-plan { height:16px;margin:-9px 0 0 -7px;padding-right:12px;box-sizing:content-box }
+.gt-actual { height:10px;margin:-5px 0 0 -6px;padding-right:12px;box-sizing:content-box;background:var(--ink) }
+.gt-track .gt-due { z-index:1;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:1px }
+@container (max-width:500px) {
+  .gt-grid { --gt-label:clamp(142px,47cqw,220px) }
+  .gt-name { padding:9px }
+  .gt-heading h2 { flex-basis:100% }
+}

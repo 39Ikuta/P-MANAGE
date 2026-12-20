@@ -1,0 +1,46 @@
+[package]
+name = "p-manage"
+version = "0.4.7"
+edition = "2024"
+authors = ["PNSLAI Dev Team"]
+description = "Pinoy Management Office Board. Developed by: PNSLAI Dev Team"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ring = "0.17"
+rusqlite = "0.43"
+base64 = "0.22"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-single-instance = "2"
+openboard-core = { path = "../vendor/core" }
+serde_json = "1"
+chrono = "0.4"
+p-manage-ai = { path = "../crates/p-manage-ai" }
+
+tokio-rustls = { version = "0.26", default-features = false, features= ["ring"] }
+tokio-tungstenite = "0.28"
+futures-util = { version = "0.3", features= ["sink"] }
+mdns-sd = "0.15"
+rcgen = "0.14"
+sha2 = "0.11"
+tokio = {version="1", features= ["net", "time", "macros", "rt-multi-thread", "sync"] }
+windows = {version="0.62",features= ["Networking_Connectivity", "Win32_Networking_NetworkListManager", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_Com", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_Foundation"] }
+argon2 = "0.5"
+getrandom = "0.4"
+serde = {version="1", features= ["derive"] }
+subtle = "2"
+zeroize = "1"
+
+[features]
+loopback-qa = []
+
+[profile.release]
+codegen-units = 1
+opt-level = "s"
+lto = true
+strip = true

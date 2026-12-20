@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "p-manage",
+  "version": "0.4.7",
+  "identifier": "ph.pnslai.p-manage",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "p-manage \u2014 Pinoy Management Office Board",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1000,
+        "minHeight": 640,
+        "backgroundColor": "#f5f4ef",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "PNSLAI Dev Team",
+    "copyright": "\u00a9 2026 PNSLAI Dev Team",
+    "resources": { "../LICENSE": "LICENSE.txt" },
+    "shortDescription": "Pinoy Management Office Board",
+    "longDescription": "Offline project management for Windows. Developed by: PNSLAI Dev Team.",
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "displayLanguageSelector": false,
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "p-manage-ai"
+version = "0.2.0"
+edition = "2024"
+authors = ["PNSLAI Dev Team"]
+license = "MIT"
+
+[dependencies]
+openboard-core = { path = "../../vendor/core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+uuid = { version = "1", features = ["v4"] }
+zeroize = "1"
+chrono = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

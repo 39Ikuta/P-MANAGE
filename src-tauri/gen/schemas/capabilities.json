@@ -1,0 +1,1 @@
+{"main":{"identifier":"main","description":"Local main window with user-selected import/export files only","local":true,"windows":["main"],"permissions":["core:default","core:window:allow-destroy","dialog:allow-open","dialog:allow-save","fs:allow-read-text-file","fs:allow-write-text-file","fs:allow-write-file","dialog:allow-message"]}}

@@ -1,0 +1,52 @@
+#tg-chat-toggle,#tg-chat{position:fixed;z-index:26;right:22px}
+#tg-chat-toggle{bottom:21px;width:54px;height:54px;padding:0;border:1px solid #ffffff24;border-radius:17px;background:#302454;color:white;box-shadow:0 5px 18px #1711343d}
+#tg-chat-toggle:hover,#tg-chat-toggle[aria-expanded=true]{background:#493777;box-shadow:0 6px 20px #17113450}
+#tg-chat-toggle[data-unread]::after{content:attr(data-unread);position:absolute;right:-6px;top:-6px;padding:0 5px;min-width:12px;line-height:20px;font-size:11px;font-weight:bold;border:2px solid var(--surface);border-radius:15px;background:#c02354}
+body:has(dialog:modal,.scrim,.detail-panel) :is(#tg-chat-toggle,#tg-chat){display:none}
+#tg-chat{bottom:87px;width:min(442px,calc(100vw - 44px));max-height:calc(100vh - 105px);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px;box-shadow:0 12px 52px #17113438;color:var(--text)}
+#tg-chat #tg-chat-close{font-size:20px;line-height:1;padding:4px 7px;border-color:transparent;color:var(--muted)}
+#tg-chat-conversations{font-size:13px;margin:6px 0 10px}
+#tg-chat :is(header,.chat-compose,.chat-attach){display:flex;align-items:center;gap:10px}
+#tg-chat header{justify-content:space-between;margin-bottom:5px;flex-wrap:wrap}
+#tg-chat[hidden],#tg-chat [hidden],#tg-chat .chat-attach:not(:has(:not([hidden]))){display:none}
+@media(max-width:460px){
+  #tg-chat header span{order:1;width:100%}
+  #tg-chat .chat-attach{flex-wrap:wrap}
+  #tg-chat #tg-chat-file{flex-basis:100%}
+}
+#tg-chat-summary{color:var(--muted);font-size:12px;line-height:1.45;margin-bottom:12px}
+#tg-chat #tg-chat-earlier{display:block;color:var(--accent);margin:0 auto 8px}
+#tg-chat #tg-chat-earlier[hidden]{display:none}
+#tg-chat-log{overflow-anchor:none}
+#tg-chat header span,#tg-chat time,#tg-chat-status,.chat-empty{font-size:12px;color:var(--muted)}
+#tg-chat-log{background:var(--surface-soft);border-radius:7px;min-height:110px;max-height:min(40vh,360px);overflow:auto;overscroll-behavior:contain;padding:10px}
+.chat-empty{text-align:center;padding:15px}
+.chat-message{width:fit-content;max-width:90%;background:var(--surface);padding:8px 12px;border-radius:10px 10px 10px 2px;overflow-wrap:anywhere}
+.chat-message+.chat-message{margin-top:9px}
+.chat-message[data-mine=true]{margin-left:auto;background:color-mix(in srgb,var(--accent) 10%,var(--surface));border-radius:10px 10px 2px 10px}
+.chat-message strong{color:var(--accent);font-size:12px;margin-right:12px}
+.chat-message p,.chat-message div{margin-top:4px;white-space:pre-wrap;line-height:1.5}
+#tg-chat button,#tg-chat-file{padding:7px 11px;font-size:12px}
+#tg-chat button{white-space:nowrap}
+:is(#tg-chat-file,.tg-attachments input)::file-selector-button{border:1px solid var(--line);border-radius:5px;background:var(--surface-soft);color:var(--text);font:inherit;padding:5px 10px;margin-right:10px;cursor:pointer}
+#tg-chat .chat-message div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;white-space:normal}
+#tg-chat [data-download]{padding:4px 8px;color:var(--accent)}
+#tg-chat .chat-message p{margin-bottom:0}
+#tg-chat :is(.chat-compose,.chat-attach){margin-top:10px}
+#tg-chat-file,#tg-chat-text{flex:1;min-width:0}
+#tg-chat-text{resize:vertical;min-height:44px}
+#tg-chat-status:not(:empty){margin-top:10px;overflow-wrap:anywhere}
+[data-theme=light] #tg-chat{--muted:#58616f}
+
+.tg-attachments{font-size:12px;min-width:0;grid-column:1/-1;margin-block:12px}
+.tg-attachments h3{margin:0 0 8px;font-size:13px}
+.tg-attachment-status,.tg-attachment-list{color:var(--muted);overflow-wrap:anywhere}
+.tg-attachment-list{max-height:172px;overflow:auto}
+.tg-attachment-list>div,.tg-attachments .chat-attach{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.tg-attachment-list>div{padding:8px 0;color:var(--text);border-bottom:1px solid var(--line)}
+.tg-attachment-list small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+.tg-attachments .chat-attach{flex-wrap:wrap}
+.tg-attachments input{flex:1 1 140px;padding:6px}
+.tg-attachments button{flex:none;font-size:12px;padding:6px 9px;color:var(--accent)}
+.tg-attachments [hidden]{display:none}
+.tg-attachments .chat-attach:has(> :not([hidden])),.tg-attachment-status:not(:empty){margin-top:8px}

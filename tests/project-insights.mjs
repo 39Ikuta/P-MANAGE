@@ -1,0 +1,23 @@
+// Run with node tests/project-insights.mjs. Use a fixed local calendar across time zones.
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const bundle = await build({stdin:{contents:"export * from './src/dashboard';export * from './src/gantt'",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',loader:{'.css':'empty'}});
+const {projection,gantt,dashboard}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const day=n=>new Date(2026,11,n,12);
+const sample=Array.from({length:6},(_,i)=>({id:'T'+i,number:i+1,title:'<Plan '+i+'>',lane_id:i<3?'done':'doing',created_at:day(1).valueOf(),status:i<3?'done':'doing',completed_at:i<3?day(i+3).valueOf():null,due_date:i===4?'2026-12-04':null,label_ids:[]}));
+assert.equal(projection([],day(14)).state,'empty');
+assert.equal(projection(sample,day(5)).state,'insufficient');
+assert.equal(projection(sample.slice(0,3),day(14)).state,'complete');
+const p=projection(sample,day(14));
+assert.equal(p.windowDays,14);
+assert.equal(p.recent,3);
+assert.equal(p.days,14);
+assert.equal(p.finish,'2026-12-28');
+assert.equal(projection(sample,day(40)).state,'insufficient');
+console.log('PASS Forecast handles empty projects, sparse history, completed scope and a 14-day projection');
+const chart=gantt(sample,[],'DEV');
+assert.equal((chart.match(/data-gantt=/g)||[]).length,6);
+assert.ok(!chart.includes('<Plan '));
+const summary=dashboard(sample,[],[{id:'doing',name:'Active'},{id:'done',name:'Done'}],'DEV');
+assert.ok(summary.includes('Work by status')&&!summary.includes('<Plan '));
+console.log('PASS Gantt includes unassigned items, escaped names and dashboard status distribution');

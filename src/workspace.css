@@ -1,0 +1,36 @@
+.ws-panel{border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:var(--shadow);margin:0 0 20px;min-width:0;overflow-wrap:anywhere}
+.ws-panel [hidden]{display:none}
+.ws-header,.ws-byline,.ws-actions,.ws-event{display:flex;align-items:center;gap:8px}
+.ws-header{padding:8px 10px}
+.ws-panel button{font-size:12px;padding:7px 11px}
+.ws-header button{border-color:transparent;font-weight:600;color:var(--accent);white-space:nowrap}
+.ws-header [aria-expanded=true],.ws-header button:hover{border-color:var(--line);background:var(--surface-soft)}
+.ws-header [data-count]{background:var(--accent);color:var(--surface);padding:1px 6px;border-radius:15px;font-size:10px}
+.ws-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;margin-left:auto;padding:0 8px;color:var(--muted)}
+.ws-notes,.ws-log{border-top:1px solid var(--line)}
+.ws-notes{display:grid;grid-template-columns:minmax(220px,1fr) minmax(320px,1.6fr);padding:16px;gap:10px 22px}
+.ws-composer label{margin:0 0 10px}
+.ws-composer textarea{resize:vertical;min-height:82px;font-weight:400;font-size:13px;line-height:1.45}
+.ws-actions{justify-content:flex-end}
+.ws-conflict,.ws-feedback{grid-column:1;line-height:1.5}
+.ws-conflict:empty,.ws-feedback:empty{display:none}
+.ws-conflict:not(:empty),.ws-feedback:not(:empty){padding:10px;background:#fff2dc;color:#663a05;border-radius:6px}
+.ws-note p,.ws-conflict p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+.ws-conflict p{max-height:96px;overflow:auto;margin:7px 0}
+.ws-items{grid-column:2;grid-row:1/span 3;max-height:260px;overflow:auto;padding-right:7px}
+.ws-log{max-height:300px;overflow:auto;padding:0 16px}
+.ws-note,.ws-event{padding:12px 0;border-bottom:1px solid var(--line)}
+.ws-note:first-child{padding-top:0}
+.ws-note:last-child,.ws-event:last-child{border:none}
+.ws-byline{flex-wrap:wrap;margin-bottom:5px;font-size:12px}
+.ws-byline button{padding:4px 8px}
+.ws-event,.ws-byline{line-height:1.5}
+.ws-event strong,.ws-byline strong{color:var(--accent)}
+.ws-panel time,.ws-empty{font-size:11px;color:var(--muted)}
+.ws-panel time{white-space:nowrap;margin-left:auto}
+.ws-empty{text-align:center;padding:24px}
+[data-theme=light] .ws-panel{--muted:#565f70}
+@media(max-width:850px){
+ .ws-notes{display:flex;flex-direction:column}
+ .ws-summary{display:none}
+}
