@@ -243,10 +243,11 @@ async function verifyBackup(p,project_id){
 }
 console.log(run);
 try{
- let legacy;
+ let legacy,previousVersion;
  if(publicCheck&&process.env.PMT_PREVIOUS_EXE){
    const previous=await start('host',9464,process.env.PMT_PREVIOUS_EXE);
-   assert.equal(await previous.evaluate(async()=>(await window.__TAURI_INTERNALS__.invoke('app_info')).version),'0.3.0');
+   previousVersion=await previous.evaluate(async()=>(await window.__TAURI_INTERNALS__.invoke('app_info')).version);
+   assert.ok(['0.3.0','0.4.7'].includes(previousVersion));
    legacy=await db(previous,'create_project',{name:'Upgrade fixture'});
    const [lane]=await db(previous,'lanes',{project_id:legacy.id});
    await db(previous,'create_task',{lane_id:lane.id,title:'Existing item',at_top:false});
@@ -258,12 +259,13 @@ try{
      const id=legacy.id;
      assert.equal((await db(a,'tasks',{project_id:id}))[0].title,'Existing item');
      await a.click('.project-nav[data-project="'+id+'"]');
-     await expect(a.locator('.task-card .task-author')).toHaveText('Created by Unknown');
+     const v9=previousVersion==='0.4.7';
+     await expect(a.locator('.task-card .task-author')).toHaveText(v9?'Created by Local user':'Created by Unknown');
      const backups=path.join(run,'host','backups');
-     const files=(await readdir(backups)).filter(n=>n.startsWith('before-workspace-v9-'));
+     const files=(await readdir(backups)).filter(n=>n.startsWith(v9?'before-workspace-v10-':'before-workspace-v9-'));
      assert.equal(files.length,1);
      const backup=await readFile(path.join(backups,files[0]));
-     assert.equal(backup.readUInt32BE(60),8);
+     assert.equal(backup.readUInt32BE(60),v9?9:8);
      assert.ok(backup.includes('Existing item'));
      await a.click('.nav[data-page=settings]');
      await a.fill('#display-name','Marie');await a.locator('#display-name').blur();
@@ -275,7 +277,24 @@ try{
      await a.reload();await a.click('.project-nav[data-project="'+id+'"]');
      await a.click('[data-ws=notes]');
      await expect(a.locator('.ws-note')).toContainText('Signed off');
-     ok('Real 0.3.0 upgrade, pre-upgrade SQLite copy, unknown original author and local note attribution');
+     ok('Real '+previousVersion+' upgrade, pre-upgrade SQLite copy, preserved creator and local note attribution');
+     await a.click('[data-page=triage]');
+     await a.click('[data-triage-open]');
+     const form=a.locator('#triage-dialog');
+     await form.locator('[name=category]').selectOption('kpi');
+     await form.locator('[name=risk]').selectOption('medium');
+     await form.locator('[name=owner]').fill('Marie');
+     await form.locator('[name=reviewer]').fill('  MARIE  ');
+     await form.locator('[type=submit]').click();
+     await expect(form.locator('[role=alert]')).toContainText('different');
+     await form.locator('[name=reviewer]').fill('Jo');
+     await form.locator('[name=follow_up]').fill('2027-01-15');
+     await form.locator('[type=submit]').click();
+     await expect(a.locator('[data-triage-open]')).toContainText('KPI reporting');
+     await a.reload();await a.click('.project-nav[data-project="'+id+'"]');await a.click('[data-page=triage]');
+     await a.getByLabel('Department',{exact:true}).selectOption('CorPlan');
+     await expect(a.locator('[data-triage-open]')).toContainText('2027-01-15');
+     ok('CorPlan intake, distinct reviewer check and follow-up preserved on local reload');
    }
    const project=await db(a,'create_project',{name:'Local only'});
    await a.reload();await a.click('[data-action=together]');await btn(a,'host-form').click();
@@ -464,7 +483,7 @@ try{
    await sharedTab(p,'work').click();
    await card(p,'Order supplies').waitFor();
   }
-  ok('Both shared sidebars expand, select all six sections, open associated work, and keep host archives private');
+  ok('Both shared sidebars expand, select all seven sections, open associated work, and keep host archives private');
  }
  if(!process.env.PMT_BENCH){
    for(const [section,name] of [['labels','To review'],['modules','Field office']]){
@@ -590,6 +609,20 @@ try{
  ok('Editing presence, conflict warning, retained draft and explicit refresh');
  if(!process.env.PMT_BENCH){
   const done=lanes.find(l=>l.status==='done');
+  for(const p of [a,b]) await sharedTab(p,'triage').click();
+  const intake=p=>p.locator('[data-triage-open]').filter({hasText:'Order supplies'});
+  await intake(b).click();
+  const triage=p=>p.locator('#triage-dialog');
+  await triage(b).locator('[name=category]').selectOption('reconciliation');
+  await triage(b).locator('[name=risk]').selectOption('high');
+  await triage(b).locator('[name=stage]').selectOption('review');
+  for(const [name,value] of Object.entries({owner:'Ben',reviewer:'Ana',action:'Check variance',follow_up:'2027-01-04',reference:'FIN-08'})){
+    await triage(b).locator('[name='+name+']').fill(value);
+  }
+  await triage(b).locator('[type=submit]').click();
+  await expect(intake(a)).toContainText('Awaiting review');
+  await expect(intake(a)).toContainText('FIN-08');
+  ok('Guest triage of an existing item reaches host with follow-up and review requested');
   await sharedTab(a,'overview').click();
   await sharedTab(b,'cycles').click();
   const row=b.locator('[data-gantt]').filter({hasText:'Order supplies'});
@@ -600,6 +633,19 @@ try{
   await expect(row).toContainText('Finished');
   await expect(a.locator('.db-ring strong')).toHaveText('50%');
   await a.locator('.dashboard').screenshot({path:path.join(run,'dashboard.png')});
+  await sharedTab(a,'triage').click();
+  await expect(intake(a)).toContainText('Work completed');
+  await intake(a).click();
+  await triage(a).locator('[name=stage]').selectOption('reviewed');
+  await triage(a).locator('[name=evidence]').fill('DOC-78');
+  await triage(a).locator('[type=submit]').click();
+  await expect(intake(a)).toHaveCount(0);
+  await a.getByLabel('Queue view').selectOption('closed');
+  await intake(a).click();
+  await expect(triage(a).locator('[name=evidence]')).toHaveValue('DOC-78');
+  await triage(a).getByRole('button',{name:'Cancel'}).click();
+  ok('Completed work remains pending until checked, then retains evidence in closed triage');
+  await sharedTab(a,'overview').click();
   await b.locator('.gantt').screenshot({path:path.join(run,'gantt.png')});
   await row.click();
   await b.selectOption('#tg-task [name=lane_id]',lanes[0].id);
@@ -671,6 +717,7 @@ try{
  assert.ok(tasks.some(t=>t.notes==='Host revision'));
  const workspace=await db(reopened,'workspace',{project_id});
  assert.equal(workspace.notes[0].body,'Meet Friday');
+ if(!process.env.PMT_BENCH) assert.equal(workspace.triage[order.id].fields.evidence,'DOC-78');
  assert.ok(Object.values(workspace.creators).includes('Ben'));
  ok('Revocation, guest personal workspace unchanged and host restart persistence');
  await reopened.click('.project-nav[data-project="'+project_id+'"]');

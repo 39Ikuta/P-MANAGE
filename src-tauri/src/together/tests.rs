@@ -306,6 +306,14 @@ async fn two_clients_scope_conflicts_permissions_revocation_and_persistence() {
         .await
         .is_err()
     );
+    let intake = json!({"action":"save","op":{"kind":"triage","id":base["id"],"revision":0,
+        "fields":{"category":"control","risk":"high","owner":"Guest","reviewer":"Host","stage":"review",
+        "reference":"R-7","evidence":"E-5","action":"Check register","follow_up":"2027-01-01"}}});
+    let routed = c.request(b.clone(), intake.clone()).await.unwrap();
+    let id = base["id"].as_str().unwrap();
+    assert_eq!(routed["snapshot"]["triage"][id]["revision"], 1);
+    assert_eq!(h.status(None).unwrap()["snapshot"]["triage"][id]["fields"]["owner"], "Guest");
+    assert!(h.request(a.clone(), intake).await.unwrap_err().contains("changed"));
     let archive = json!({"action":"save","op":{"kind":"archive","base":base}});
     assert!(c.request(b.clone(), archive).await.is_err());
     let mut edit = json!({"action":"save","op":{"kind":"edit","task":base,"base":base}});

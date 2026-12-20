@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { confirm } from '@tauri-apps/plugin-dialog';
 import { escapeHtml as e, matchesTask } from './domain.mjs';
 import type { Project, Task, Lane, Label, Module, Cycle } from './types';
+import { mountTriage, type TriageOp } from './triage';
 import { mountWorkspace, type Workspace, type NoteOp } from './workspace';
 import './together.css';
 import { mountChat, type ChatFeed, type ChatReply } from './chat';
@@ -89,6 +90,7 @@ export function launchTogether(
     stopScanning();
     clearInterval(timer);
     unlisten?.();
+    document.querySelector<HTMLDialogElement>('#triage-dialog[data-shared]')?.close();
     chat?.dispose();feed=undefined;
     editor()?.close();
     root.close();
@@ -329,7 +331,7 @@ export function launchTogether(
         ${host()?'<details class="tg-options"><summary>Project settings</summary>'+btn('delete-project','Delete project space…')+'</details>':''}
       </div>
       <dialog class="dialog" id="tg-edit" aria-label="Shared task"></dialog>`;
-    panel=mountWorkspace(el('#tg-workspace'),data!,saveNote);
+    panel=mountWorkspace(el('#tg-workspace'),data!,saveWorkspaceOp);
     chat=mountChat(el('#tg-chat'),el<HTMLButtonElement>('#tg-chat-toggle'),async op=>{
       const reply=await invoke<ChatReply|null>('together',{request:{action:'chat',op}});
       return reply??{};
@@ -368,7 +370,7 @@ export function launchTogether(
     for(const node of root.querySelectorAll('#tg-live, #tg-edit-status')){
       if(node.textContent!==message) node.textContent=message;
     }
-    for(const b of root.querySelectorAll<HTMLButtonElement>('[data-do=new],[data-do=delete-project],[data-add],[data-restore],#tg-edit [type=submit], [data-do=archive-card]')){
+    for(const b of root.querySelectorAll<HTMLButtonElement>('[data-triage-open],[data-triage-task],[data-do=new],[data-do=delete-project],[data-add],[data-restore],#tg-edit [type=submit], [data-do=archive-card]')){
       b.disabled=paused()||saving||b.hasAttribute('data-conflict');
     }
   }
@@ -399,7 +401,7 @@ export function launchTogether(
     const {tasks,lanes,modules,project}=snapshot;
     if(section==='overview') return dashboard(tasks,modules,lanes,project.key);
     if(section==='archive') return '<div class="quiet-state">Only the host can view and restore archived work items.</div>';
-    if(section==='work') return '';
+    if(section==='work'||section==='triage') return '';
     const tag=section==='labels', cycle=section==='cycles', noun=tag?'label':'module';
     const top=cycle?gantt(tasks,snapshot.cycles,project.key):
       `<div class="tg-row tg-group-head"><p>${tag?'Tag work across modules. Each item can have several labels, such as Blocked or Needs review.':'Group work by feature or deliverable. Each item belongs to one module, such as Reporting.'}</p>
@@ -432,10 +434,16 @@ export function launchTogether(
     const title=pageTitle(section);
     el('.page-header h1').textContent=title;
     target.setAttribute('aria-label','Shared '+title.toLowerCase());
-    el('[data-do=new]').hidden=!work;
+    el('[data-do=new]').hidden=!work&&section!=='triage';
     el('.toolbar').hidden=!work&&!archive;
     el('#tg-workspace').hidden=!work&&section!=='overview';
     navigationChanged();
+    if(section==='triage'){
+      target.className='triage';
+      mountTriage(target,data.tasks,data.triage,project.key,saveWorkspaceOp,edit);
+      status();
+      return;
+    }
     if(!work&&!archive){
       const expanded=new Set([...target.querySelectorAll<HTMLElement>('details[open]')].map(d=>d.dataset.group));
       target.className='tg-summary';
@@ -598,7 +606,7 @@ export function launchTogether(
     }catch(err){report(String(err));}
     finally{polling=false;}
   }
-  async function saveNote(op:NoteOp){
+  async function saveWorkspaceOp(op:NoteOp|TriageOp){
     if(!data||saving||busy||paused()) throw new Error('Wait for the current action to finish.');
     saving=true;
     attempt++;

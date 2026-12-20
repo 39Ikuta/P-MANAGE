@@ -1,0 +1,27 @@
+# Department triage for p-manage Together
+
+## Assessment and scope
+The 0.4.7 board records priority, due dates, activity, creators and shared files. A creator is not necessarily responsible for follow-up. Overview estimates throughput from completed work, which cannot establish that an exception has been checked. Work item notes can be searched and edited by collaborators. Keep review metadata separate from those notes.
+
+## Workflow and acceptance criteria
+1. Open Triage from any local or shared project. Create a work item with its normal title, priority and due date. All open items automatically enter the queue, including existing work. Use the board editor for task changes. Archived work stays out. Completed items with unfinished triage stay visible until reviewed.
+2. Route each item by department and work type. CorPlan covers plans, KPI reporting and board papers. Compliance covers submissions, control checks and findings. Finance covers reconciliation, liquidity and credit exceptions. These are internal tracking categories. No statutory rules, customer case files, payments or access decisions are implied.
+3. Record risk separately from board priority. Show escalations and critical risks first, then overdue and today’s work, then upcoming work. Within each group sort by risk, nearest open deadline or follow-up, priority and item number. Show the reason and both dates. Filter by department and attention needed. Find work by key, title, owner or internal reference.
+4. Assign an owner and a separate reviewer. Track next action, follow-up date, an internal reference and an evidence reference. Require a distinct reviewer and evidence to mark Reviewed. Show missing information and outstanding reviews. Review is a coordination label. It does not verify the identity of an approver or certify compliance. Keep evidence in the approved record system. Use opaque references only. All members of the shared project can see and change triage. Avoid customer names, account numbers, credentials and transaction details.
+5. Store a revisioned record per task on the host. Reject stale, cross-project, archived and malformed writes. Record the actor and review state in Activity without copying evidence or sensitive fields. Back up before schema migration, include records in workspace exports and accept old backups. Both peers should run the updated build.
+
+## Working a queue
+Open the project and choose **Triage** below Work items. Choose **New work item** for intake, then select its row to set the department and risk. **Open item** changes the board deadline, priority, notes and status. Select an attention count to narrow the list. **All items** clears that filter.
+
+| Team | Example | Next action | Evidence code |
+| --- | --- | --- | --- |
+| CorPlan | Monthly KPI variance | Confirm the cause with the owner before the board pack deadline | KPI-42 |
+| Compliance | Audit finding | Check the remediation against the control register | AUD-19 |
+| Finance | Outstanding reconciliation | Ask a separate reviewer to check the variance | REC-08 |
+
+A follow-up earlier than the due date drives attention first. Counts overlap because an escalation can also be overdue. After task completion only the outstanding review and follow-up matter. Use **Closed reviews** to retrieve completed, reviewed work. Reopening a work item brings it back into the active queue with the previous review preserved. Set the stage back to **Awaiting review** when another check is needed.
+
+The host stores records in the local database and includes them in JSON exports. Protect exports as internal documents. Version 0.4.8 migrates the desktop database to schema 10. It creates a SQLite copy in the backups folder before upgrading an older database. Keep the original copy if reverting to 0.4.7. Changes made after migration are absent from that copy.
+
+## Verification plan
+Test through public local commands, shared host and guest operations, project export/import, visible queue ordering and actual UI interactions. Use synthetic records only. Work in failing then passing slices. Re-run domain, core, desktop, build and workspace regression checks.

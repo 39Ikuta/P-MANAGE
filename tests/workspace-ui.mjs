@@ -45,6 +45,12 @@ try{
           case 'lanes':return [{id:'todo',name:'To do',status:'todo'}];
           case 'workspace':return structuredClone(board);
           case 'data_version':return 1;
+          case 'workspace_triage':{
+            if(op.kind!=='triage'||(board.triage?.[op.id]?.revision??0)!==op.revision) throw new Error('Review the updated record.');
+            board.triage??={};
+            board.triage[op.id]={fields:op.fields,revision:op.revision+1};
+            return structuredClone(board);
+          }
           case 'workspace_note':{
             const existing=board.notes.find(n=>n.id===op.id);
             if(op.kind==='note_add'){
@@ -168,5 +174,38 @@ try{
   await loc('[data-gantt=row4]').click();
   await expect(loc('#task-title')).toHaveValue('Review evacuation routes');
   console.log('PASS Local dashboard, 14-day forecast, deadline drilldown, Gantt late and complete rows and task navigation');
+  await loc('#close-detail').click();
+  await page.evaluate(()=>{
+    window.qa.timeline[5].title='Reconcile settlement variance';
+    window.qa.timeline[4].title='Review board pack';
+    window.qa.timeline[3].title='Prepare controls report';
+  });
+  await page.setViewportSize({width:1000,height:640});
+  await expect(loc('.sidebar [data-page=triage]')).toBeVisible();
+  await nav('triage');
+  const queue=loc('[data-triage-open]');
+  const form=loc('#triage-dialog');
+  await expect(queue).toHaveCount(3);
+  await expect(queue.first()).toHaveAttribute('data-triage-open','row3');
+  await loc('[data-triage-open=row5]').click();
+  const saved={category:'reconciliation',risk:'critical',stage:'review',owner:'Mae',reviewer:'Joel',
+    reference:'FIN-092',evidence:'DOC-44',action:'Confirm reconciling entries',follow_up:'2027-01-05'};
+  for(const [key,value] of Object.entries(saved)){
+    const field=form.locator('[name='+key+']');
+    if(['category','risk','stage'].includes(key)) await field.selectOption(value);
+    else await field.fill(value);
+  }
+  await page.screenshot({path:output+'/triage-form.png'});
+  await form.getByRole('button',{name:'Save triage'}).click();
+  await expect(form).toBeHidden();
+  await nav('work');await nav('triage');
+  await expect(queue.first()).toHaveAttribute('data-triage-open','row5');
+  await page.setViewportSize({width:1440,height:980});
+  await page.screenshot({path:output+'/triage.png'});
+  await page.getByRole('combobox',{name:'Department'}).selectOption({label:'Finance'});
+  await expect(queue).toHaveCount(1);
+  await queue.click();
+  for(const [key,value] of Object.entries(saved)) await expect(form.locator('[name='+key+']')).toHaveValue(value);
+  console.log('PASS Local triage intake, critical risk ahead of overdue, Finance filter and persisted review details');
   expect(errors).toEqual([]);
 }finally{await browser?.close();await server.close();}

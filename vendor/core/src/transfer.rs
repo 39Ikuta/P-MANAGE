@@ -17,7 +17,8 @@ const FORMAT: &str = "openboard";
 /// tasks land in lanes by status and get keys and numbers on the way in, and projects get the
 /// default theme.
 /// Version 9 adds workspace notes, task creators, and project activity.
-const VERSION: u32 = 9;
+/// Version 10 adds task triage records to project metadata.
+const VERSION: u32 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "lowercase")]

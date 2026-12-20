@@ -20,6 +20,7 @@ const MIGRATIONS: &[Migration] = &[
     add_task_history,
     add_task_archive,
     crate::workspace::migrate,
+    crate::triage::migrate,
 ];
 
 pub(crate) const DEFAULT_LANES: [(&str, TaskStatus); 4] = [
@@ -53,8 +54,8 @@ pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
             message: format!("The data file was written by a newer OpenBoard (schema {applied})."),
         });
     }
-    if (1..9).contains(&applied) {
-        crate::workspace::backup_before_migration(conn)?;
+    if (1..MIGRATIONS.len()).contains(&applied) {
+        crate::workspace::backup_before_migration(conn, applied)?;
     }
     for (index, migrate) in MIGRATIONS.iter().enumerate().skip(applied) {
         let transaction = conn.unchecked_transaction()?;

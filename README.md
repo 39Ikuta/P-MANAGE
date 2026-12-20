@@ -6,6 +6,8 @@
 
 A local Windows project manager rebuilt from the supplied OpenBoard source using Tauri v2, Rust, SQLite, and a TypeScript interface. No account or server is required.
 
+Version **0.4.8** adds [department triage](docs/TRIAGE.md) to local and shared projects. Route work to CorPlan, Compliance or Finance, track reviews and find closed evidence references. Update both PCs. The host makes a pre-upgrade copy of the existing desktop database. Older builds cannot open the upgraded database.
+
 Version **0.4.7** adds [offline conversations, linked files, a Gantt timeline and a project dashboard](docs/TOGETHER.md#chat-and-file-transfers). Update both PCs. Select the chat bubble at the bottom right to open live chat or read saved conversations offline. A guest keeps the content already synced to their PC after removal. See the [feature specification and verification plan](docs/TOGETHER-0.4.7-SPEC.md).
 
 Version **0.4.4** gives shared projects the same expandable sidebar sections as personal projects, with live counts and host-only archive access. See [shared project navigation](docs/TOGETHER.md#shared-project-sidebar).

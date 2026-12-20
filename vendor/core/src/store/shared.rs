@@ -80,11 +80,15 @@ impl ProjectStore {
     /// The caller supplies the project and role from the trusted local session.
     /// Compare under the write lock and publish only after a successful commit.
     pub fn shared_apply(&self, project_id: &str, op: &Value, is_host: bool) -> Result<Value, CoreError> {
-        if op["kind"].as_str().is_some_and(|kind| kind.starts_with("note_")) {
-            let note = crate::workspace::NoteOp::deserialize(op).map_err(|_| invalid())?;
+        if op["kind"].as_str().is_some_and(|kind| kind.starts_with("note_") || kind == "triage") {
             let mut connection = self.connection();
             let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            crate::workspace::apply_note(&tx, project_id, note)?;
+            if op["kind"] == "triage" {
+                crate::triage::apply(&tx, project_id, op)?;
+            } else {
+                let note = crate::workspace::NoteOp::deserialize(op).map_err(|_| invalid())?;
+                crate::workspace::apply_note(&tx, project_id, note)?;
+            }
             let board = snapshot(&tx, project_id)?;
             tx.commit()?;
             return Ok(board);

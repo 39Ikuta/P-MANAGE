@@ -52,13 +52,14 @@ pub(crate) fn migrate(c: &Connection) -> Result<(), CoreError> {
     Ok(())
 }
 
-pub(crate) fn backup_before_migration(c: &Connection) -> Result<(), CoreError> {
+pub(crate) fn backup_before_migration(c: &Connection, applied: usize) -> Result<(), CoreError> {
     if let Some(path) = c.path().map(Path::new)
         && path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("p-manage.sqlite"))
     {
         let dir = path.with_file_name("backups");
         std::fs::create_dir_all(&dir)?;
-        let target = dir.join(format!("before-workspace-v9-{}.sqlite", db::new_id()));
+        let version = if applied < 9 { 9 } else { 10 };
+        let target = dir.join(format!("before-workspace-v{version}-{}.sqlite", db::new_id()));
         c.execute("VACUUM INTO ?1", [target.to_string_lossy().as_ref()])?;
     }
     Ok(())
@@ -85,6 +86,8 @@ struct Event {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Workspace {
+    #[serde(default)]
+    triage: BTreeMap<String, crate::triage::Record>,
     notes: Vec<Note>,
     events: Vec<Event>,
     creators: BTreeMap<String, String>,
@@ -216,7 +219,7 @@ fn read(c: &Connection, p: &str, shared: bool, limit: i64) -> Result<Workspace, 
             Ok(Event { id: r.get(0)?, task_id: r.get(1)?, actor: r.get(2)?, at: r.get(3)?, action: r.get(4)? })
         })?
         .collect::<Result<_, _>>()?;
-    Ok(Workspace { notes, events, creators: creators(c, Some(p), shared)? })
+    Ok(Workspace { triage: crate::triage::read(c, p, shared)?, notes, events, creators: creators(c, Some(p), shared)? })
 }
 
 pub(crate) fn view(c: &Connection, p: &str, shared: bool) -> Result<Value, CoreError> {
@@ -226,7 +229,7 @@ pub(crate) fn view(c: &Connection, p: &str, shared: bool) -> Result<Value, CoreE
         .into_iter()
         .map(|e| json!({"actor":e.actor,"at":e.at,"action":e.action,"task_id":e.task_id}))
         .collect();
-    Ok(json!({"notes":w.notes,"events":events,"creators":w.creators}))
+    Ok(json!({"notes":w.notes,"events":events,"creators":w.creators,"triage":w.triage}))
 }
 
 impl ProjectStore {
@@ -242,7 +245,11 @@ impl ProjectStore {
             if project.archived {
                 return Err(CoreError::invalid("This project is archived."));
             }
-            apply_note(&tx, &p, NoteOp::deserialize(op).map_err(|_| CoreError::invalid("Invalid note change."))?)?;
+            if op["kind"] == "triage" {
+                crate::triage::apply(&tx, &p, &op)?;
+            } else {
+                apply_note(&tx, &p, NoteOp::deserialize(op).map_err(|_| CoreError::invalid("Invalid note change."))?)?;
+            }
         }
         let result = view(&tx, &p, false)?;
         tx.commit()?;
@@ -297,6 +304,12 @@ pub(crate) fn import(
             return Err(invalid());
         }
         let cards: HashSet<_> = tasks.iter().filter(|task| task.project_id == *p).map(|task| &task.id).collect();
+        for (id, record) in &w.triage {
+            if !cards.contains(id) {
+                return Err(invalid());
+            }
+            record.restore(c, id)?;
+        }
         for note in w.notes.iter().rev() {
             check_body(&note.body)?;
             if !(1..9_007_199_254_740_991).contains(&note.revision) {
@@ -346,6 +359,86 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("workspace-{}", db::new_id()));
         fs::create_dir(&path).unwrap();
         path
+    }
+
+    fn triage_op(id: &str) -> Value {
+        json!({"kind":"triage","id":id,"revision":0,"fields":{
+            "category":"reconciliation","risk":"high","stage":"assigned","owner":"Ana","reviewer":"Ben",
+            "reference":"EX-12","evidence":"DOC-5","action":"Verify balance","follow_up":"2027-01-04"
+        }})
+    }
+
+    #[test]
+    fn triage_local_intake_persists_separately_from_task_and_records_actor() {
+        let db = memory();
+        let p = db.create_project("Finance".into()).unwrap().id;
+        let t = db.create_task(db.lanes(p.clone()).unwrap()[0].id.clone(), "Variance".into(), false).unwrap();
+        let op = triage_op(&t.id);
+        let saved = with_actor("Ana", || ffi::call(&db, "workspace_triage", &json!({"project_id":p,"op":op})));
+        assert_eq!(saved["ok"]["triage"][&t.id]["revision"], 1, "{saved}");
+        let view = ffi::call(&db, "workspace", &json!({"project_id":p}));
+        assert_eq!(view["ok"]["triage"][&t.id]["fields"], op["fields"]);
+        let event = &view["ok"]["events"][0];
+        assert_eq!(event["actor"], "Ana");
+        assert_eq!(event["task_id"], t.id);
+        assert!(!event.to_string().contains("DOC-5"));
+        let key = format!("{}-{}", db.shared_snapshot(&p).unwrap()["project"]["key"].as_str().unwrap(), t.number);
+        assert!(event["action"].as_str().unwrap().contains(&key));
+        assert_eq!(db.tasks(p).unwrap()[0].notes, "");
+    }
+
+    #[test]
+    fn triage_guest_updates_are_scoped_revision_checked_and_archived_records_stay_private() {
+        let db = memory();
+        let p = db.create_project("CorPlan".into()).unwrap().id;
+        let other = db.create_project("Private".into()).unwrap().id;
+        let t = db.create_task(db.lanes(p.clone()).unwrap()[0].id.clone(), "Board pack".into(), false).unwrap();
+        let mut op = triage_op(&t.id);
+        op["fields"]["category"] = json!("board");
+        let result = with_actor("Ben", || db.shared_apply(&p, &op, false)).unwrap();
+        assert_eq!(result["events"][0]["actor"], "Ben");
+        assert_eq!(result["triage"][&t.id]["revision"], 1);
+        assert!(db.shared_apply(&p, &op, true).is_err());
+        op["revision"] = json!(1);
+        assert!(db.shared_apply(&other, &op, false).is_err());
+        assert_eq!(db.shared_apply(&p, &op, true).unwrap()["triage"][&t.id]["revision"], 2);
+        db.archive_task(t.id.clone()).unwrap();
+        op["revision"] = json!(2);
+        assert!(db.shared_apply(&p, &op, false).is_err());
+        assert!(!db.shared_snapshot(&p).unwrap().to_string().contains("DOC-5"));
+    }
+
+    #[test]
+    fn triage_review_requires_independent_reviewer_and_evidence_and_valid_fields() {
+        let db = memory();
+        let p = db.create_project("Compliance".into()).unwrap().id;
+        let t = db.create_task(db.lanes(p.clone()).unwrap()[0].id.clone(), "Filing".into(), false).unwrap();
+        let mut op = triage_op(&t.id);
+        op["fields"]["stage"] = json!("reviewed");
+        for (key, value) in [("reviewer", " aNA "), ("reviewer", ""), ("owner"," "), ("evidence"," "),
+                             ("risk","none"), ("category","unknown"), ("follow_up","2027-02-29"),
+                             ("stage","approved"), ("reference","a\nb")] {
+            let mut invalid = op.clone();
+            invalid["fields"][key] = json!(value);
+            assert!(db.shared_apply(&p, &invalid, false).is_err(), "{key}");
+        }
+        assert_eq!(db.shared_apply(&p, &op, false).unwrap()["triage"][&t.id]["revision"], 1);
+    }
+
+    #[test]
+    fn triage_backup_restores_review_and_accepts_older_workspaces() {
+        let db = memory();
+        let p = db.create_project("Compliance".into()).unwrap().id;
+        let t = db.create_task(db.lanes(p.clone()).unwrap()[0].id.clone(), "Review".into(), false).unwrap();
+        db.shared_apply(&p, &triage_op(&t.id), true).unwrap();
+        let backup = db.export_json().unwrap();
+        let copy = memory();
+        copy.import_json(backup.clone(), ImportMode::Merge).unwrap();
+        assert_eq!(copy.shared_snapshot(&p).unwrap()["triage"][&t.id]["fields"]["evidence"], "DOC-5");
+        let mut legacy: Value = serde_json::from_str(&backup).unwrap();
+        legacy["workspace"][&p].as_object_mut().unwrap().remove("triage");
+        legacy["version"] = json!(9);
+        memory().import_json(legacy.to_string(), ImportMode::Merge).unwrap();
     }
 
     #[test]
