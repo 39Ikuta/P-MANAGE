@@ -1,4 +1,5 @@
 import { escapeHtml as e } from './domain.mjs';
+import type { WorkflowData } from './workflow';
 import type { Cycle, Task } from './types';
 import './gantt.css';
 
@@ -27,7 +28,8 @@ export function dateLabel(day:number,year=false){
   return short.format(date)+(year?' '+date.getUTCFullYear():'');
 }
 
-export function gantt(tasks:Task[],cycles:Cycle[],key:string):string{
+export function gantt(tasks:Task[],cycles:Cycle[],key:string,data?:WorkflowData):string{
+  const byId=new Map(tasks.map(t=>[t.id,t]))
   const today=localIndex(Date.now())!;
   const cycleNames=new Map(cycles.map(c=>[c.id,c.name]));
   const rows=tasks.filter(t=>t.archived_at==null).map(task=>{
@@ -72,7 +74,10 @@ export function gantt(tasks:Task[],cycles:Cycle[],key:string):string{
       ].filter(Boolean).join(' · ');
       const variance=finished!==null && due!==null && finished!==due
         ? ' · '+Math.abs(finished-due)+(Math.abs(finished-due)===1?' day':' days')+(finished>due?' late':' early') : '';
-      const label=key+'-'+task.number+' '+task.title+' · '+cycle+' · '+status+' · '+dates+variance;
+      const depends=(data?.workflows?.[task.id]?.blockers??[]).map(id=>byId.get(id)).filter((t):t is Task=>Boolean(t))
+      const waiting=!done&&depends.some(t=>t.status!=='done')
+      const relation=depends.length?(waiting?'Blocked by ':'After ')+depends.filter(t=>!waiting||t.status!=='done').map(t=>key+'-'+t.number).join(', '):''
+      const label=key+'-'+task.number+' '+task.title+' · '+cycle+' · '+status+' · '+dates+variance+(relation?' · '+relation:'');
       const end=done?finished:today;
       let bars='';
       if(created!==null){
@@ -82,7 +87,7 @@ export function gantt(tasks:Task[],cycles:Cycle[],key:string):string{
       if(due!==null) bars+='<i class="gt-due" style="left:'+position(due)+'%"></i>';
       return '<button type="button" class="gt-row" data-gantt="'+e(task.id)+'" data-state="'+state+'" title="'+e(label)+'" aria-label="'+e(label)+'">'+
         '<span class="gt-name"><strong><small>'+e(key)+'-'+e(task.number)+'</small> '+e(task.title)+'</strong>'+
-        '<span><b>'+status+'</b> · '+e(cycle)+'</span><span class="gt-dates">'+dates+variance+'</span></span>'+
+        '<span><b>'+status+'</b> · '+e(cycle)+'</span><span class="gt-dates">'+dates+variance+'</span>'+(relation?'<span class="'+(waiting?'wf-warning':'')+'">'+e(relation)+'</span>':'')+'</span>'+
         '<span class="gt-track" aria-hidden="true">'+bars+'</span></button>';
     }).join('');
   return '<section class="gantt" style="--today:'+position(today)+'%">'+

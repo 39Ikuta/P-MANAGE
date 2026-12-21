@@ -174,7 +174,7 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
     let a = Args(args);
     Ok(match method {
         "workspace" => store.workspace(a.get("project_id")?, None),
-        "workspace_note" | "workspace_people" => store.workspace(a.get("project_id")?, Some(a.get("op")?)),
+        "workspace_note" | "workspace_people" | "workspace_workflow" => store.workspace(a.get("project_id")?, Some(a.get("op")?)),
         "creators" => store.creators(),
         "projects" => to_json(store.projects(a.get("include_archived")?)),
         "create_project" => to_json(store.create_project(a.get("name")?)),
@@ -299,6 +299,27 @@ mod tests {
     fn ok(answer: Value) -> Value {
         assert!(answer.get("error").is_none(), "unexpected error: {answer}");
         answer["ok"].clone()
+    }
+
+    #[test]
+    fn saved_edits_keep_each_actor_and_both_values_after_export() {
+        let db = store();
+        let project = ok(call(&db,"create_project",&json!({"name":"Reporting"})));
+        let lanes = ok(call(&db,"lanes",&json!({"project_id":project["id"]})));
+        let mut task = ok(call(&db,"create_task",&json!({"title":"Draft","lane_id":lanes[0]["id"],"at_top":false})));
+        for (actor,title) in [("Alex","Checked"),("Casey","Revised")] {
+            task["title"] = json!(title);
+            task = crate::with_actor(actor, || ok(call(&db,"update_task",&json!({"task":task}))));
+        }
+        let copy = store();
+        copy.import_json(db.export_json().unwrap(), crate::ImportMode::Replace).unwrap();
+        let list = ok(call(&copy,"task_history",&json!({"task_id":task["id"]})));
+        assert_eq!(list[0]["actor"],"Casey");
+        assert_eq!(list[0]["new_value"],"Revised");
+        assert_eq!(list[0]["old_value"],"Checked");
+        assert_eq!(list[1]["actor"],"Alex");
+        assert_eq!(list[1]["old_value"],"Draft");
+        assert_eq!(list[2]["actor"],"");
     }
 
     #[test]

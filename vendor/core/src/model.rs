@@ -232,6 +232,9 @@ pub struct TaskItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct TaskChange {
     pub task_id: String,
+    /// Captured at write time. Old exports cannot establish a matching actor.
+    #[serde(default)]
+    pub actor: String,
     pub at: i64,
     /// `created`, `title`, `notes`, `status`, `type`, `priority`, `due date`, `module`, `labels`, `cycle`.
     pub field: String,

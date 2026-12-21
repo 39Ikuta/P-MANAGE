@@ -19,7 +19,8 @@ const FORMAT: &str = "openboard";
 /// Version 9 adds workspace notes, task creators, and project activity.
 /// Version 10 adds task triage records to project metadata.
 /// Version 11 adds project members.
-const VERSION: u32 = 11;
+/// Version 12 includes actor-attributed changes and task workflows. Reviewer credentials stay local.
+const VERSION: u32 = 12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "lowercase")]

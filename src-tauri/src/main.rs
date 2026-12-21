@@ -25,6 +25,28 @@ fn backup(store: &Arc<ProjectStore>, directory: &std::path::Path, prefix: &str) 
     std::fs::rename(temp, path).map_err(|e| e.to_string())
 }
 
+// Enrollment is deliberately outside the network operation dispatcher.
+#[tauri::command]
+async fn reviewer_enroll(
+    project_id: String, name: String, password: String, previous: String, actor: Option<String>,
+    sessions: tauri::State<'_, together::Sessions>, state: tauri::State<'_, AppStore>,
+) -> Result<(), String> {
+    let sessions = sessions.inner().clone();
+    let state = state.inner().clone();
+    let password = zeroize::Zeroizing::new(password);
+    let previous = zeroize::Zeroizing::new(previous);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _access = sessions.store_access("reviewer_enroll", &json!({"project_id":project_id}), false)?;
+        let _guard = state.operations.lock().map_err(|_| "Workspace is busy.")?;
+        backup(&state.store, &state.directory, "daily")?;
+        let actor = actor.as_deref().map(str::trim)
+            .filter(|s| !s.is_empty() && s.chars().count() <= 32 && !s.chars().any(char::is_control))
+            .unwrap_or("Local user");
+        openboard_core::with_actor(actor, || state.store.enroll_reviewer(&project_id, &name, &password, &previous))
+            .map_err(|e| e.to_string())
+    }).await.map_err(|_| "Reviewer enrollment was interrupted.".to_string())?
+}
+
 #[tauri::command]
 async fn store_call(method: String, args: Value, actor: Option<String>, sessions: tauri::State<'_, together::Sessions>, state: tauri::State<'_, AppStore>) -> Result<Value, String> {
     let sessions = sessions.inner().clone();
@@ -141,7 +163,7 @@ fn main() {
             app.manage(AppStore { store, directory, operations });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![together, delete_project, store_call, app_info, ai_status, ai_save_connection, ai_remove_connection, ai_models, ai_test_connection, ai_propose, ai_apply, ai_discard])
+        .invoke_handler(tauri::generate_handler![together, delete_project, store_call, reviewer_enroll, app_info, ai_status, ai_save_connection, ai_remove_connection, ai_models, ai_test_connection, ai_propose, ai_apply, ai_discard])
         .run(tauri::generate_context!())
         .expect("Unable to start p-manage");
 }

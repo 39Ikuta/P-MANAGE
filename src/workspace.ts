@@ -1,12 +1,13 @@
 import { confirm } from '@tauri-apps/plugin-dialog';
 import { escapeHtml as e } from './domain.mjs';
 import './workspace.css';
+import type { WorkflowData } from './workflow';
 
 export interface WorkspaceNote {
   id:string; body:string; revision:number; author:string; updated_by:string; updated_at:number;
 }
 export interface WorkspaceEvent { actor:string; at:number; action:string; task_id?:string|null }
-export interface Workspace {
+export interface Workspace extends WorkflowData {
   people?:string[];
   notes:WorkspaceNote[];
   events:WorkspaceEvent[];
@@ -21,7 +22,7 @@ const time=(ms:number)=>e(new Date(ms).toLocaleString(undefined,{dateStyle:'medi
 const author=(name?:string)=>e(name||'Unknown');
 
 // Keep the composer mounted when the live snapshot changes. Never send unsaved text.
-export function mountWorkspace(root:HTMLElement,initial:Workspace,save:(op:NoteOp)=>Promise<void>){
+export function mountWorkspace(root:HTMLElement,initial:Workspace,save:(op:NoteOp)=>Promise<void>,openTask?:(id:string)=>void){
   let data=initial, editing:WorkspaceNote|undefined;
   let tab:'notes'|'activity'|null=null, busy=false, disabled=false;
   root.classList.add('ws-panel');
@@ -90,7 +91,7 @@ export function mountWorkspace(root:HTMLElement,initial:Workspace,save:(op:NoteO
       </div>
       <p>${e(n.body)}</p></article>`).join('')||'<div class="ws-empty">No notes yet.</div>';
     get('.ws-log').innerHTML=data.events.map(ev=>`<div class="ws-event">
-      <span><strong>${author(ev.actor)}</strong> ${e(ev.action)}</span><time>${time(ev.at)}</time>
+      <span><strong>${author(ev.actor)}</strong> ${e(ev.action)}${openTask&&ev.task_id?` <button type="button" data-ws="open" data-related="${e(ev.task_id)}">View item</button>`:''} </span><time>${time(ev.at)}</time>
     </div>`).join('')||'<div class="ws-empty">No activity yet.</div>';
     compare();
   }
@@ -115,6 +116,7 @@ export function mountWorkspace(root:HTMLElement,initial:Workspace,save:(op:NoteO
     const action=trigger.dataset.ws;
     const note=data.notes.find(n=>n.id===trigger.closest<HTMLElement>('[data-note]')?.dataset.note);
     switch(action){
+      case 'open':if(trigger.dataset.related)openTask?.(trigger.dataset.related);break;
       case 'notes':case 'activity':
         tab=tab===action?null:action;
         get('.ws-notes').hidden=tab!=='notes';

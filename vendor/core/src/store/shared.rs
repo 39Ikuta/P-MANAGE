@@ -80,12 +80,14 @@ impl ProjectStore {
     /// The caller supplies the project and role from the trusted local session.
     /// Compare under the write lock and publish only after a successful commit.
     pub fn shared_apply(&self, project_id: &str, op: &Value, is_host: bool) -> Result<Value, CoreError> {
-        if op["kind"].as_str().is_some_and(|kind| kind.starts_with("note_") || kind.starts_with("person_")) {
+        if op["kind"].as_str().is_some_and(|kind| kind.starts_with("note_") || kind.starts_with("person_") || matches!(kind,"workflow"|"decision")) {
             let mut connection = self.connection();
             let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
             if matches!(op["kind"].as_str(), Some("person_add" | "person_remove")) {
                 if !is_host { return Err(CoreError::invalid("Only the host can manage project members.")); }
                 crate::people::apply(&tx, project_id, op)?;
+            } else if matches!(op["kind"].as_str(),Some("workflow"|"decision")) {
+                crate::workflow::apply(&tx,project_id,op,is_host)?;
             } else {
                 let note = crate::workspace::NoteOp::deserialize(op).map_err(|_| invalid())?;
                 crate::workspace::apply_note(&tx, project_id, note)?;
@@ -114,7 +116,9 @@ impl ProjectStore {
                     if !is_host {return Err(CoreError::invalid("Only the host can remove a group."));}
                     let sql = if labels {"DELETE FROM label WHERE id=?1 AND project_id=?2"}
                         else {"DELETE FROM module WHERE id=?1 AND project_id=?2"};
-                    tx.execute(sql,[id.ok_or_else(invalid)?,project_id])?;
+                    let group_id = id.ok_or_else(invalid)?;
+                    crate::workflow::removing_group(&tx, if labels { "label" } else { "module" }, group_id)?;
+                    tx.execute(sql,[group_id,project_id])?;
                     "removed"
                 } else {
                     let name = required_text(&name.ok_or_else(invalid)?, "Name")?;

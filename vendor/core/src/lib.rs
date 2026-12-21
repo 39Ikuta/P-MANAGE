@@ -13,6 +13,8 @@ mod transfer;
 mod workspace;
 mod triage;
 mod people;
+mod workflow;
+pub mod credentials;
 
 pub use workspace::with_actor;
 

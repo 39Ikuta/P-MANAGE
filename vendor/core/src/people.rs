@@ -54,6 +54,7 @@ pub(crate) fn apply(c: &Connection, p: &str, op: &Value) -> Result<(), CoreError
         }
         Change::PersonRemove { name } => {
             let name = clean(&name)?;
+            crate::workflow::check_removal(c,p,&name)?;
             if c.execute("DELETE FROM project_person WHERE project_id=? AND name=?", params![p, name])? != 1 {
                 return Err(CoreError::invalid("That person is no longer in the project."));
             }

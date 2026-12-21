@@ -37,6 +37,42 @@ async fn host(s: &Sessions, db: &AppStore) -> Value {
     s.request(db.clone(),json!({"action":"host","address":"127.0.0.1","name":"Host","password":PASS,"project_id":p.id})).await.unwrap()
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn authorized_guest_decisions_are_scoped_and_do_not_publish_secrets() {
+    let (a,b)=(db(),db());
+    let (h,c)=(Sessions::default(),Sessions::default());
+    let p = a.store.create_project("Close".into()).unwrap().id;
+    let first = a.store.lanes(p.clone()).unwrap()[0].id.clone();
+    let id = a.store.create_task(first,"Filing".into(),false).unwrap().id;
+    let member = openboard_core::ffi::call(&a.store,"workspace_people",
+        &json!({"project_id":p,"op":{"kind":"person_add","name":"Guest"}}));
+    assert!(member.get("ok").is_some());
+    let secret="Reviewer fixture #39";
+    a.store.enroll_reviewer(&p,"Guest",secret,"").unwrap();
+    let state=h.request(a.clone(),json!({"action":"host","address":"127.0.0.1","name":"Host",
+        "password":PASS,"project_id":p})).await.unwrap();
+    c.request(b.clone(),join(&state["invite"])).await.unwrap();
+    wait(&h,|v|v["pending"]=="Guest").await;
+    h.request(a.clone(),json!({"action":"approve","pending":"Guest"})).await.unwrap();
+    wait(&c,|v|v["mode"]=="guest").await;
+    let request=json!({"action":"save","op":{"kind":"workflow","revision":0,"id":id,
+        "assignee":"","blockers":[],"reviewer":"Guest"}});
+    let requested=h.request(a.clone(),request).await.unwrap();
+    assert_eq!(requested["snapshot"]["workflows"][&id]["state"],"pending");
+    wait(&c,|v|v["snapshot"]["workflows"][&id]["state"]=="pending").await;
+    let decide=|password:&str|json!({"action":"save","op":{"kind":"decision","id":id,
+        "revision":1,"password":password,"approve":true,"reason":"Figures checked"}});
+    assert!(h.request(a.clone(),decide(secret)).await.is_err());
+    assert!(c.request(b.clone(),decide("invalid")).await.is_err());
+    let confirmed=c.request(b.clone(),decide(secret)).await.unwrap();
+    assert_eq!(confirmed["snapshot"]["workflows"][&id]["state"],"approved");
+    assert!(!confirmed.to_string().contains(secret));
+    assert!(!confirmed.to_string().contains("$argon2"));
+    assert!(c.request(b.clone(),decide(secret)).await.is_err());
+    assert_eq!(h.status(None).unwrap()["snapshot"]["workflows"][&id]["state"],"approved");
+    assert!(a.store.task_history(id).unwrap().iter().any(|e|e.actor=="Guest"));
+    h.request(a,json!({"action":"end"})).await.unwrap();
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn routed_guest_needs_private_proof_password_and_approval() {
     let a = db();
     let h = Sessions::default();

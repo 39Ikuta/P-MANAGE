@@ -15,6 +15,10 @@ thread_local! {
     static ACTOR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
+pub(crate) fn actor() -> String {
+    ACTOR.with_borrow(Clone::clone)
+}
+
 /// Scope the display name to one synchronous operation, including nested calls.
 pub fn with_actor<T>(actor: &str, f: impl FnOnce() -> T) -> T {
     struct Restore(String);
@@ -86,6 +90,8 @@ struct Event {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Workspace {
+    #[serde(default)]
+    workflows: crate::workflow::Workflows,
     #[serde(default)]
     triage: BTreeMap<String, crate::triage::Record>,
     #[serde(default)]
@@ -221,7 +227,7 @@ fn read(c: &Connection, p: &str, shared: bool, limit: i64) -> Result<Workspace, 
             Ok(Event { id: r.get(0)?, task_id: r.get(1)?, actor: r.get(2)?, at: r.get(3)?, action: r.get(4)? })
         })?
         .collect::<Result<_, _>>()?;
-    Ok(Workspace { people: crate::people::read(c,p)?, triage: BTreeMap::new(), notes, events, creators: creators(c, Some(p), shared)? })
+    Ok(Workspace { workflows:crate::workflow::read(c,p,shared)?, people: crate::people::read(c,p)?, triage: BTreeMap::new(), notes, events, creators: creators(c, Some(p), shared)? })
 }
 
 pub(crate) fn view(c: &Connection, p: &str, shared: bool) -> Result<Value, CoreError> {
@@ -231,7 +237,8 @@ pub(crate) fn view(c: &Connection, p: &str, shared: bool) -> Result<Value, CoreE
         .into_iter()
         .map(|e| json!({"actor":e.actor,"at":e.at,"action":e.action,"task_id":e.task_id}))
         .collect();
-    Ok(json!({"notes":w.notes,"events":events,"creators":w.creators,"people":w.people}))
+    Ok(json!({"notes":w.notes,"events":events,"creators":w.creators,"people":w.people,
+        "workflows":w.workflows,"reviewers":crate::credentials::enrolled(c,p)?}))
 }
 
 impl ProjectStore {
@@ -249,6 +256,8 @@ impl ProjectStore {
             }
             if matches!(op["kind"].as_str(), Some("person_add" | "person_remove")) {
                 crate::people::apply(&tx, &p, &op)?;
+            } else if matches!(op["kind"].as_str(), Some("workflow" | "decision")) {
+                crate::workflow::apply(&tx, &p, &op, true)?;
             } else {
                 apply_note(&tx, &p, NoteOp::deserialize(op).map_err(|_| CoreError::invalid("Invalid note change."))?)?;
             }
@@ -311,6 +320,7 @@ pub(crate) fn import(
         for name in &w.people {
             crate::people::restore(c, p, name)?;
         }
+        crate::workflow::restore(c,p,&cards,&w.workflows)?;
         for (id, record) in &w.triage {
             if !cards.contains(id) {
                 return Err(invalid());
@@ -366,6 +376,22 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("workspace-{}", db::new_id()));
         fs::create_dir(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn history_keeps_each_editor_and_each_save() {
+        let db = memory();
+        let p = db.create_project("Finance".into()).unwrap().id;
+        let mut t = db.create_task(db.lanes(p).unwrap()[0].id.clone(), "Draft".into(), false).unwrap();
+        for (actor, title) in [("Alex","A"),("Alex","B"),("Cody","C")] {
+            t.title = title.into();
+            t = with_actor(actor, || db.update_task(t)).unwrap();
+        }
+        let history = ffi::call(&db, "task_history", &json!({"task_id":t.id}));
+        assert_eq!(history["ok"][0]["actor"],"Cody");
+        assert_eq!(history["ok"][0]["old_value"],"B");
+        assert_eq!(history["ok"][1]["actor"],"Alex");
+        assert_eq!(history["ok"][2]["old_value"],"Draft");
     }
 
     fn triage_op(id: &str) -> Value {

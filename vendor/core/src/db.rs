@@ -22,6 +22,7 @@ const MIGRATIONS: &[Migration] = &[
     crate::workspace::migrate,
     crate::triage::migrate,
     crate::people::migrate,
+    crate::workflow::migrate,
 ];
 
 pub(crate) const DEFAULT_LANES: [(&str, TaskStatus); 4] = [
@@ -287,16 +288,17 @@ fn add_task_history(conn: &Connection) -> Result<(), CoreError> {
 
 pub(crate) fn record_change(conn: &Connection, change: &TaskChange) -> Result<(), CoreError> {
     conn.prepare_cached(
-        "INSERT INTO task_change (task_id, at, field, old_value, new_value) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO task_change (task_id, at, field, old_value, new_value, actor) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?
-    .execute(params![change.task_id, change.at, change.field, change.old_value, change.new_value])?;
+    .execute(params![change.task_id, change.at, change.field, change.old_value, change.new_value, change.actor])?;
     Ok(())
 }
 
 /// The task's most recent change: its row number, time, field, and old value.
 pub(crate) fn latest_change(conn: &Connection, task_id: &str) -> Result<Option<(i64, i64, String, String)>, CoreError> {
     let mut statement = conn.prepare_cached(
-        "SELECT seq, at, field, old_value FROM task_change WHERE task_id = ?1 ORDER BY at DESC, seq DESC LIMIT 1",
+        "SELECT seq, at, field, old_value FROM task_change WHERE task_id = ?1 AND actor = ''
+           AND seq=(SELECT max(seq) FROM task_change WHERE task_id=?1)",
     )?;
     let mut rows = statement.query([task_id])?;
     Ok(match rows.next()? {
@@ -321,7 +323,7 @@ pub(crate) fn delete_change(conn: &Connection, seq: i64) -> Result<(), CoreError
 pub(crate) fn task_changes(conn: &Connection, task_id: Option<&str>) -> Result<Vec<TaskChange>, CoreError> {
     let order = if task_id.is_some() { "DESC" } else { "ASC" };
     let sql = format!(
-        "SELECT task_id, at, field, old_value, new_value FROM task_change
+        "SELECT task_id, at, field, old_value, new_value, actor FROM task_change
          WHERE ?1 IS NULL OR task_id = ?1 ORDER BY at {order}, seq {order}"
     );
     let changes = conn
@@ -333,6 +335,7 @@ pub(crate) fn task_changes(conn: &Connection, task_id: Option<&str>) -> Result<V
                 field: row.get(2)?,
                 old_value: row.get(3)?,
                 new_value: row.get(4)?,
+                actor: row.get(5)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -734,6 +737,7 @@ pub(crate) fn next_label_order(conn: &Connection, project_id: &str) -> Result<i6
 }
 
 pub(crate) fn set_task_labels(conn: &Connection, task_id: &str, label_ids: &[String]) -> Result<(), CoreError> {
+    crate::workflow::replacing_labels(conn,task_id,label_ids)?;
     conn.execute("DELETE FROM task_label WHERE task_id = ?1", [task_id])?;
     let mut statement = conn.prepare_cached("INSERT OR IGNORE INTO task_label (task_id, label_id) VALUES (?1, ?2)")?;
     for label_id in label_ids {
@@ -860,6 +864,7 @@ pub(crate) fn task(conn: &Connection, id: &str) -> Result<TaskItem, CoreError> {
 }
 
 pub(crate) fn upsert_task(conn: &Connection, task: &TaskItem) -> Result<(), CoreError> {
+    crate::workflow::guard(conn,task)?;
     conn.prepare_cached(
         "INSERT INTO task (id, project_id, lane_id, title, notes, status, priority, due_date, sort_order,
                            created_at, completed_at, number, kind, cycle_id, module_id, archived_at)

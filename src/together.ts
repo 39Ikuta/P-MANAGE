@@ -9,6 +9,7 @@ import './together.css';
 import { mountChat, type ChatFeed, type ChatReply } from './chat';
 import { dashboard } from './dashboard';
 import { gantt } from './gantt';
+import { badges, visibleWork, mountFilters, workflowSummary, mountEditor, type WorkflowOp } from './workflow';
 import { pageTitle, type ProjectPage } from './project-pages';
 
 type Room = { alias: string; invite: string; code: string };
@@ -59,7 +60,7 @@ export function launchTogether(
   let chat: ReturnType<typeof mountChat>|undefined, feed:ChatFeed|undefined;
   let polling=false, busy=false, saving=false, dirty=false, attempt=0, lastPresence=0;
   let base:Task|undefined, drag:Task|undefined, rooms:Room[]=[], chosen:Room|undefined;
-  let layout:'board'|'list'='board', query='', priority='';
+  let layout:'board'|'list'='board', query='', priority='', scope='';
   let section:ProjectPage='work';
   let unlisten:(()=>void)|undefined;
   let timer:ReturnType<typeof setInterval>|undefined;
@@ -326,22 +327,36 @@ export function launchTogether(
           ${btn('new','+ New work item','primary')}</header>
         <div id="tg-workspace"></div>
         <div class="toolbar"><div class="segmented">${views}${host()?btn('archive','Archive'):''}</div><div class="toolbar-spacer"></div>${search}</div>
-        <section id="tg-board" aria-label="Shared tasks"></section>
+        <div class="wf-filter"></div><section id="tg-board" aria-label="Shared tasks"></section>
         ${host()?'<details class="tg-options"><summary>Project settings</summary>'+btn('delete-project','Delete project space…')+'</details>':''}
       </div>
       <dialog class="dialog" id="tg-edit" aria-label="Shared task"></dialog>`;
-    panel=mountWorkspace(el('#tg-workspace'),data!,saveWorkspaceOp);
+    panel=mountWorkspace(el('#tg-workspace'),data!,saveWorkspaceOp,id=>{
+      const t=data?.tasks.find(o=>o.id===id)
+      if(t)edit(t);else report('This item is no longer active.')
+    });
+    drawFilters();
     chat=mountChat(el('#tg-chat'),el<HTMLButtonElement>('#tg-chat-toggle'),async op=>{
       const reply=await invoke<ChatReply|null>('together',{request:{action:'chat',op}});
       return reply??{};
     },host());
-    el<HTMLInputElement>('#tg-search').oninput=ev=>{query=(ev.target as HTMLInputElement).value; drawBoard();};
-    el<HTMLSelectElement>('#tg-priority').onchange=ev=>{priority=(ev.target as HTMLSelectElement).value; drawBoard();};
+    el<HTMLInputElement>('#tg-search').oninput=ev=>{query=(ev.target as HTMLInputElement).value;drawFilters();drawBoard();};
+    el<HTMLSelectElement>('#tg-priority').onchange=ev=>{priority=(ev.target as HTMLSelectElement).value;drawFilters();drawBoard();};
     const ended=new Promise<string>(accept=>endSession=accept);
     resolve({root,name:data!.project.name,host:state.peer||'the host',hostedId:host()?data!.project.id:undefined,ended,
       get count(){return data!.tasks.length;},get peopleCount(){return data!.people?.length??0;},
       get page(){return section;},navigate});
     editor().oncancel=ev=>{ev.preventDefault();void cancelEditor();};
+  }
+  function drawFilters(){
+    if(!data)return;
+    const node=el('.wf-filter')
+    mountFilters(node,(host()?'local:':'guest:')+data.project.id,()=>({query,priority,scope}),f=>{
+      query=f.query;priority=f.priority;scope=f.scope;
+      el<HTMLInputElement>('#tg-search').value=query;
+      el<HTMLSelectElement>('#tg-priority').value=priority;
+      drawFilters();drawBoard();
+    })
   }
   function participants(){
     const current=state;
@@ -399,11 +414,11 @@ export function launchTogether(
   }
   function summaryPage(snapshot:Snapshot){
     const {tasks,lanes,modules,project}=snapshot;
-    if(section==='overview') return spaceSummary(snapshot)+dashboard(tasks,modules,lanes,project.key);
+    if(section==='overview') return spaceSummary(snapshot)+workflowSummary(tasks,snapshot,project.key)+dashboard(tasks,modules,lanes,project.key);
     if(section==='archive') return '<div class="quiet-state">Only the host can view and restore archived work items.</div>';
     if(section==='work'||section==='people') return '';
     const tag=section==='labels', cycle=section==='cycles', noun=tag?'label':'module';
-    const top=cycle?gantt(tasks,snapshot.cycles,project.key):
+    const top=cycle?gantt(tasks,snapshot.cycles,project.key,snapshot):
       `<div class="tg-row tg-group-head"><p>${tag?'Tag work across modules. Each item can have several labels, such as Blocked or Needs review.':'Group work by feature or deliverable. Each item belongs to one module, such as Reporting.'}</p>
         <button type="button" class="primary" data-group-new>+ New ${noun}</button></div>`;
     const groups:(Label|Module|Cycle|undefined)[]=[...snapshot[section]];
@@ -436,6 +451,7 @@ export function launchTogether(
     target.setAttribute('aria-label','Shared '+title.toLowerCase());
     el('[data-do=new]').hidden=!work;
     el('.toolbar').hidden=!work&&!archive;
+    el('.wf-filter').hidden=!work;
     el('#tg-workspace').hidden=!work&&section!=='overview';
     navigationChanged();
     if(section==='people'){
@@ -455,15 +471,14 @@ export function launchTogether(
       return;
     }
     const view=archive?'archive':layout;
-    const visible=(view==='archive'?archived:data.tasks).filter(t=>
-      (!priority||priority===t.priority)&&matchesTask({...t,key:project.key+'-'+t.number},query,labels,modules));
+    const visible=visibleWork(archive?archived:data.tasks,data,project.key,state.name??'',{query,priority,scope:archive?'':scope},labels,modules);
     const card=(t:Task)=>{
       const key=`${e(project.key)}-${t.number}`;
       if(view==='archive') return `<div class="tg-row surface"><span>${key}</span><strong>${e(t.title)}</strong><button data-restore="${e(t.id)}">Restore</button></div>`;
       const lane=lanes.find(l=>l.id===t.lane_id);
       return `<button class="task-card" draggable="true" data-card="${e(t.id)}">
         <span class="task-id">${key}${view==='list'?' · '+e(lane?.name):''}</span>
-        <span class="tg-identity"><strong>${e(t.title)}</strong><span class="task-author">Created by ${e(creatorsName(t))}</span></span>
+        <span class="tg-identity"><strong>${e(t.title)}</strong><span class="task-author">Created by ${e(creatorsName(t))}</span>${badges(data!.tasks,data!,t)}</span>
         <span class="tg-tags">${t.module_id?`<span>${e(modules.find(m=>m.id===t.module_id)?.name)}</span>`:''}${labels.filter(l=>t.label_ids.includes(l.id)).map(l=>`<span style="border-left:3px solid ${swatch(l.color)}">${e(l.name)}</span>`).join('')}</span>
         <span class="tg-meta">${e(t.priority)}${t.due_date?' · '+e(t.due_date):''}</span>
         ${state.editing===t.id?`<span class="tg-typing">${e(state.peer)} is editing</span>`:''}</button>`;
@@ -501,7 +516,7 @@ export function launchTogether(
   }
   async function cancelEditor(){
     if(saving) return;
-    if(!dirty||await confirm('Discard unsaved edits?',{title:'Together',kind:'warning'})) closeEditor();
+    if((!dirty&&!editor().querySelector('.wf-editor[data-changed]'))||await confirm('Discard unsaved edits?',{title:'Together',kind:'warning'})) closeEditor();
   }
   function edit(t?:Task,laneId?:string,group?:Module|Label){
     if(!data||saving||editor().open) return;
@@ -536,9 +551,17 @@ export function launchTogether(
           <button type="submit" class="primary">${t?'Save changes':'Create task'}</button>
         </div>
       </fieldset></form>
+      ${t?'<section class="wf-editor"></section>':''}
       ${btn('end',host()?'End session':'Leave','tg-emergency')}`;
     el('#tg-task').oninput=()=>{dirty=true;};
     if(t) {
+      mountEditor(el('.wf-editor'),data.tasks,data,project.key,t,state.name??'',host(),async op=>{
+        await saveWorkspaceOp(op)
+        if(editor()?.open&&base?.id===t.id)closeEditor()
+      },id=>{
+        const item=data?.tasks.find(o=>o.id===id)
+        if(item){closeEditor();edit(item)}
+      },()=>dirty||Boolean(el('#tg-conflict')?.textContent))
       presence(t.id);
       chat?.attachments(el('#tg-files'),t.id);
     }
@@ -606,7 +629,7 @@ export function launchTogether(
     }catch(err){report(String(err));}
     finally{polling=false;}
   }
-  async function saveWorkspaceOp(op:NoteOp|PeopleOp){
+  async function saveWorkspaceOp(op:NoteOp|PeopleOp|WorkflowOp){
     if(!data||saving||busy||paused()) throw new Error('Wait for the current action to finish.');
     saving=true;
     attempt++;

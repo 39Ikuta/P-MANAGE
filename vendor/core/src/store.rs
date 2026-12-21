@@ -182,10 +182,13 @@ impl ProjectStore {
     }
 
     pub fn delete_label(&self, id: String) -> Result<(), CoreError> {
-        let deleted = self.connection().execute("DELETE FROM label WHERE id = ?1", [&id])?;
-        if deleted == 0 {
+        let mut c = self.connection();
+        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        crate::workflow::removing_group(&tx, "label", &id)?;
+        if tx.execute("DELETE FROM label WHERE id = ?1", [&id])? == 0 {
             return Err(CoreError::not_found(&id));
         }
+        tx.commit()?;
         Ok(())
     }
 
@@ -478,10 +481,13 @@ impl ProjectStore {
 
     /// Deletes the cycle; its tasks stay and leave the cycle.
     pub fn delete_cycle(&self, id: String) -> Result<(), CoreError> {
-        let deleted = self.connection().execute("DELETE FROM cycle WHERE id = ?1", [&id])?;
-        if deleted == 0 {
+        let mut c = self.connection();
+        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        crate::workflow::removing_group(&tx, "cycle", &id)?;
+        if tx.execute("DELETE FROM cycle WHERE id = ?1", [&id])? == 0 {
             return Err(CoreError::not_found(&id));
         }
+        tx.commit()?;
         Ok(())
     }
 
@@ -518,10 +524,13 @@ impl ProjectStore {
 
     /// Deletes the module; its tasks stay and leave the module.
     pub fn delete_module(&self, id: String) -> Result<(), CoreError> {
-        let deleted = self.connection().execute("DELETE FROM module WHERE id = ?1", [&id])?;
-        if deleted == 0 {
+        let mut c = self.connection();
+        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        crate::workflow::removing_group(&tx, "module", &id)?;
+        if tx.execute("DELETE FROM module WHERE id = ?1", [&id])? == 0 {
             return Err(CoreError::not_found(&id));
         }
+        tx.commit()?;
         Ok(())
     }
 
@@ -550,7 +559,11 @@ impl ProjectStore {
     }
 
     pub fn delete_task(&self, id: String) -> Result<(), CoreError> {
-        let deleted = self.connection().execute("DELETE FROM task WHERE id = ?1", [&id])?;
+        let mut c = self.connection();
+        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        crate::workflow::check_links(&tx,&id)?;
+        let deleted = tx.execute("DELETE FROM task WHERE id = ?1", [&id])?;
+        tx.commit()?;
         if deleted == 0 {
             return Err(CoreError::not_found(&id));
         }
@@ -692,7 +705,7 @@ impl ProjectStore {
     }
 }
 
-fn record(connection: &Connection, task_id: &str, field: &str, old: &str, new: &str) -> Result<(), CoreError> {
+pub(crate) fn record(connection: &Connection, task_id: &str, field: &str, old: &str, new: &str) -> Result<(), CoreError> {
     crate::workspace::task_event(connection, task_id, field, old, new)?;
     db::record_change(
         connection,
@@ -702,6 +715,7 @@ fn record(connection: &Connection, task_id: &str, field: &str, old: &str, new: &
             field: field.into(),
             old_value: old.into(),
             new_value: new.into(),
+            actor: crate::workspace::actor(),
         },
     )
 }
@@ -715,7 +729,8 @@ const TEXT_EDIT_WINDOW_MS: i64 = 60_000;
 /// so History shows "before → after" once. Typed back to where it began, the entry goes away.
 fn record_text(connection: &Connection, task_id: &str, field: &str, old: &str, new: &str) -> Result<(), CoreError> {
     let now = db::now_millis();
-    if let Some((seq, at, last_field, first_value)) = db::latest_change(connection, task_id)?
+    if crate::workspace::actor().is_empty()
+        && let Some((seq, at, last_field, first_value)) = db::latest_change(connection, task_id)?
         && last_field == field
         && now - at < TEXT_EDIT_WINDOW_MS
     {
