@@ -88,12 +88,6 @@ try{
             const op=req.op;
             q.ops.push(op);
             if(op.kind==='person_add')snapshot.people=[...(snapshot.people??[]),op.name];
-            if(op.kind==='triage'){
-              if(!snapshot.tasks.some(t=>t.id===op.id)||(snapshot.triage?.[op.id]?.revision??0)!==op.revision)
-                throw new Error('Review the updated record.');
-              snapshot.triage??={};
-              snapshot.triage[op.id]={fields:op.fields,revision:op.revision+1};
-            }
             if(op.kind==='create')snapshot.tasks.push({...op.task,id:'b',number:13});
             if(op.kind==='edit') Object.assign(snapshot.tasks[0],op.task);
             if(op.kind==='move') snapshot.tasks[0].lane_id=op.lane_id;
@@ -169,9 +163,9 @@ try{
   const assertTabs=async count=>{
     await expect(sharedNav).toHaveAttribute('aria-expanded','true');
     await expect(sharedNav.locator('svg[data-lucide^="chevron"]')).toBeVisible();
-    await expect(tabs.locator('button.nav[data-shared-page]')).toHaveCount(8);
+    await expect(tabs.locator('button.nav[data-shared-page]')).toHaveCount(7);
     await expect(tabs.locator('button.nav[data-shared-page] span')).toHaveText(
-      ['Overview','Work items','Triage','People','Modules','Labels','Cycles','Archive']);
+      ['Overview','Work items','People','Modules','Labels','Cycles','Archive']);
     await expect(tab('work').locator('small')).toHaveText(String(count));
     await expect(tab('work')).toHaveClass(/\bactive\b/);
     await expect(sharedTitle).toHaveText('Work items');
@@ -189,7 +183,7 @@ try{
     await el('#tg-workspace [data-ws=notes]').click();
     await draft.fill('Keep this note while browsing tabs');
     const begin=await page.evaluate(()=>window.qa.personalReads.length);
-    const labels={overview:'Work by status',people:'Project members',triage:'Order supplies',modules:'Purchasing',labels:'Orders',cycles:'December handover',
+    const labels={overview:'Work by status',people:'Project members',modules:'Purchasing',labels:'Orders',cycles:'December handover',
       archive:isHost?'Archived order':'Only the host can view and restore archived work items.'};
     for(const [key,text] of Object.entries(labels)){
       await tab(key).click();
@@ -214,44 +208,10 @@ try{
         await expect(tab('people').locator('small')).toHaveText('1');
         await page.getByLabel('Project view',{exact:true}).selectOption('overview');
         await expect(el('[data-space-link=people]')).toContainText('Rae');
-        await el('[data-space-link=triage]').click();
-        await expect(tab('triage')).toHaveAttribute('aria-current','page');
-        await expect(tab('triage').locator('small')).toHaveText(String(count));
-        await expect(page.getByLabel('Project view',{exact:true})).toHaveValue('triage');
-      }
-      if(key==='triage'){
-        const row=el('[data-triage-open=alpha]');
-        const dialog=el('#triage-dialog');
-        const input=name=>dialog.locator('[name='+name+']');
-        const save=dialog.getByRole('button',{name:'Save triage'});
-        await expect(el('[data-triage-open]')).toHaveCount(count);
-        await expect(el('#tg-board')).not.toContainText('Archived order');
-        await row.click();
-        if(isHost){
-          await input('category').selectOption('finding');
-          await input('risk').selectOption('high');
-          await input('owner').fill('Ana');
-          await input('reviewer').fill('Ben');
-          await input('stage').selectOption('review');
-          await input('reference').fill('AUD-84');
-          await input('action').fill('Check corrective action');
-          await input('follow_up').fill('2027-02-15');
-        }else{
-          await expect(input('category')).toHaveValue('finding');
-          await expect(input('reference')).toHaveValue('AUD-84');
-          await expect(input('follow_up')).toHaveValue('2027-02-15');
-          await input('stage').selectOption('reviewed');
-          await save.click();
-          await expect(dialog.getByRole('alert')).toContainText(/evidence/i);
-          await input('evidence').fill('DOC-333');
-        }
-        await save.click();
-        await expect(dialog).toBeHidden();
-        await expect(row).toContainText(isHost?'Awaiting review':'Reviewed');
-        await page.screenshot({path:output+'/triage-'+(isHost?'host':'guest')+'.png'});
-        await el('[data-triage-task=alpha]').click();
-        await expect(el('#tg-task [name=title]')).toHaveValue('Order supplies');
-        await button('cancel').click();
+        await expect(el('[data-space-link=triage], [data-shared-page=triage], #project-view option[value=triage]')).toHaveCount(0);
+        await el('[data-space-link=people]').click();
+        await expect(tab('people')).toHaveAttribute('aria-current','page');
+        await expect(page.getByLabel('Project view',{exact:true})).toHaveValue('people');
       }
       if(key==='cycles'){
         await expect(el('[data-gantt]')).toHaveCount(count);
@@ -286,7 +246,7 @@ try{
     await expect(el('#tg-board [data-card]')).toHaveCount(count);
     const reads=await page.evaluate(n=>window.qa.personalReads.slice(n),begin);
     expect(reads.filter(r=>['workspace','modules','cycles','labels'].includes(r.method))).toEqual([]);
-    console.log('PASS',isHost?'Host':'Guest','eight shared tabs with triage, disclosure, count, navigation, archive boundary, view and draft retention');
+    console.log('PASS',isHost?'Host':'Guest','seven shared tabs without triage, disclosure, count, navigation, archive boundary, view and draft retention');
   }
   await expect(el('main .page-content #together')).toBeVisible();
   await expect(el('#together:modal')).toHaveCount(0);
@@ -408,11 +368,10 @@ try{
   await expect(el('#tg-task [type=submit]')).toBeEnabled();
   await expect(field('title')).toHaveValue('Guest draft');
   await submit();
-  await tab('triage').click();
-  await el('[data-triage-open=alpha]').click();
-  await expect(el('#triage-dialog [name=evidence]')).toHaveValue('DOC-333');
+  await tab('people').click();
+  await expect(el('.space-members')).toBeVisible();
   await page.evaluate(()=>window.qa.state={mode:'idle',notice:'Access revoked'});
-  await expect(el('#triage-dialog')).toHaveCount(0);
+  await expect(el('.space-members')).toHaveCount(0);
   await expect(el('#together')).toHaveCount(0);
   await expect(el('#toast')).toHaveText('Access revoked');
   await expect(el('[data-shared-project]')).toHaveCount(0);
@@ -420,7 +379,7 @@ try{
   expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('Guest draft');
   await expectAdapter(false);
   await expectLocalOnly();
-  console.log('PASS Verification, pending guest privacy, presence, guest scope, reconnect draft, revocation closes shared triage');
+  console.log('PASS Verification, pending guest privacy, presence, guest scope, reconnect draft, revocation closes shared People');
   await page.goto(server.resolvedUrls.local[0]+'?resume');
   await expect(el('#tg-roster')).toContainText('2/2');
   await expect(el('[data-card=alpha]')).toHaveText(/Order supplies/);
@@ -574,7 +533,7 @@ try{
       }});
     }
   }
-  console.log('PASS Single shared project and all eight tabs visible in light and dark themes');
+  console.log('PASS Single shared project and all seven tabs visible in light and dark themes');
   await button('end').click();
   await expect(el('#together')).toHaveCount(0);
   await el('.nav[data-page=settings]').click();

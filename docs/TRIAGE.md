@@ -1,20 +1,23 @@
-# Department triage for p-manage Together
+# Project Spaces and legacy review data
 
 ## Project Space navigation
 
-Choose a project. The menu next to its name switches between Overview, Work items, Triage, People, Modules, Labels, Cycles and Archive. It stays available when the sidebar is collapsed.
+Choose a project. The menu next to its name switches between Overview, Work items, People, Modules, Labels, Cycles and Archive. It stays available when the sidebar is collapsed.
 
-- **Overview** shows the member list and active Triage counts. Select either summary to open that section.
+- **Overview** links to the project members list.
 - **People** lists the people assigned to this project. Enter a display name and select **Add member**. To remove someone, choose **Remove** and confirm. Use a distinct name for each person in the project. The project owner manages the list locally and the host manages it during sharing. Guests can see the list. Changes appear in Activity and are included in project backups.
-- **Triage** counts active items. It includes unfinished reviews on completed work. The Work items count covers all unarchived items. Adding or removing a project member leaves the work item, owner and reviewer fields unchanged.
 - **Collaborate** controls access separately. Adding a member does not send an invitation. Removing a member does not disconnect a guest. Use the session controls to revoke access. Treat names in exports and shared workspaces as internal information.
 
 Version 0.4.9 opens schema 11. For existing desktop projects the app makes a pre-upgrade SQLite backup before migration. Existing projects start with an empty member list. No one is enrolled from older notes or review records.
 
-## Assessment and scope
+## Retired Triage workflow
+
+The following is a historical reference for versions 0.4.8 and 0.4.9. Current local and shared sessions no longer show or accept review records. Existing records remain in local storage and exported backups. Historical Activity entries remain intact.
+
+### Assessment and scope
 The 0.4.7 board records priority, due dates, activity, creators and shared files. A creator is not necessarily responsible for follow-up. Overview estimates throughput from completed work, which cannot establish that an exception has been checked. Work item notes can be searched and edited by collaborators. Keep review metadata separate from those notes.
 
-## Workflow and acceptance criteria
+### Workflow and acceptance criteria
 1. Open Triage from any local or shared project. Create a work item with its normal title, priority and due date. All open items automatically enter the queue, including existing work. Use the board editor for task changes. Archived work stays out. Completed items with unfinished triage stay visible until reviewed.
 2. Route each item by department and work type. CorPlan covers plans, KPI reporting and board papers. Compliance covers submissions, control checks and findings. Finance covers reconciliation, liquidity and credit exceptions. These are internal tracking categories. No statutory rules, customer case files, payments or access decisions are implied.
 3. Record risk separately from board priority. Show escalations and critical risks first, then overdue and today’s work, then upcoming work. Within each group sort by risk, nearest open deadline or follow-up, priority and item number. Show the reason and both dates. Filter by department and attention needed. Find work by key, title, owner or internal reference.
@@ -34,5 +37,5 @@ A follow-up earlier than the due date drives attention first. Counts overlap bec
 
 The host stores records in the local database and includes them in JSON exports. Protect exports as internal documents. Version 0.4.8 migrates the desktop database to schema 10. It creates a SQLite copy in the backups folder before upgrading an older database. Keep the original copy if reverting to 0.4.7. Changes made after migration are absent from that copy.
 
-## Verification plan
+### Verification plan
 Test through public local commands, shared host and guest operations, project export/import, visible queue ordering and actual UI interactions. Use synthetic records only. Work in failing then passing slices. Re-run domain, core, desktop, build and workspace regression checks.

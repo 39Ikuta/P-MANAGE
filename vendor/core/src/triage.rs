@@ -1,7 +1,7 @@
-use crate::{CoreError, db, workspace};
+//! Backup compatibility for retired Triage records.
+use crate::CoreError;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub(crate) fn migrate(c: &Connection) -> Result<(), CoreError> {
@@ -73,12 +73,6 @@ pub(crate) struct Record {
     fields: Fields,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
-enum Change {
-    Triage { id: String, revision: i64, fields: Fields },
-}
-
 impl Record {
     pub(crate) fn restore(&self, c: &Connection, id: &str) -> Result<(), CoreError> {
         self.fields.validate()?;
@@ -95,41 +89,12 @@ impl Record {
     }
 }
 
-pub(crate) fn apply(c: &Connection, p: &str, op: &Value) -> Result<(), CoreError> {
-    let Change::Triage { id, revision, fields } =
-        Change::deserialize(op).map_err(|_| CoreError::invalid("Invalid triage record."))?;
-    let t = db::task(c, &id)?;
-    if t.project_id != p || t.archived_at.is_some() {
-        return Err(CoreError::invalid("Select an active work item in this project."));
-    }
-    fields.validate()?;
-    let body = serde_json::to_string(&fields).map_err(|_| CoreError::invalid("Invalid triage fields."))?;
-    let rows = if revision == 0 {
-        c.execute("INSERT OR IGNORE INTO task_triage VALUES (?,1,?)", params![id, body])?
-    } else {
-        c.execute(
-            "UPDATE task_triage SET fields=?, revision=revision+1 WHERE task_id=? AND revision=?",
-            params![body, id, revision],
-        )?
-    };
-    if rows != 1 {
-        return Err(CoreError::invalid("Triage changed. Reopen the item to review the latest record."));
-    }
-    let key = db::project(c, p)?.key;
-    workspace::log(
-        c,
-        p,
-        Some(&id),
-        &format!("updated triage for {key}-{} · {} · {} risk", t.number, fields.stage, fields.risk),
-    )
-}
-
-pub(crate) fn read(c: &Connection, p: &str, shared: bool) -> Result<BTreeMap<String, Record>, CoreError> {
+pub(crate) fn read(c: &Connection, p: &str) -> Result<BTreeMap<String, Record>, CoreError> {
     let mut query = c.prepare_cached(
         "SELECT task_id,revision,fields FROM task_triage JOIN task ON task.id=task_id
-         WHERE task.project_id=? AND (NOT ? OR task.archived_at IS NULL)",
+         WHERE task.project_id=?",
     )?;
-    let mut rows = query.query(params![p, shared])?;
+    let mut rows = query.query([p])?;
     let mut result = BTreeMap::new();
     while let Some(row) = rows.next()? {
         let fields = serde_json::from_str(&row.get::<_, String>(2)?)

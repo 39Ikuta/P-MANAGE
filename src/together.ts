@@ -4,7 +4,6 @@ import { confirm } from '@tauri-apps/plugin-dialog';
 import { escapeHtml as e, matchesTask } from './domain.mjs';
 import type { Project, Task, Lane, Label, Module, Cycle } from './types';
 import { mountPeople, spaceSummary, type PeopleOp } from './people';
-import { mountTriage, queue, type TriageOp } from './triage';
 import { mountWorkspace, type Workspace, type NoteOp } from './workspace';
 import './together.css';
 import { mountChat, type ChatFeed, type ChatReply } from './chat';
@@ -26,7 +25,7 @@ type State = {
 };
 type Request = Record<string, unknown>;
 export type TogetherState=State;
-export type JoinedProject={root:HTMLDialogElement; name:string; host:string; hostedId?:string; readonly count:number; readonly peopleCount:number; readonly triageCount:number; readonly page:ProjectPage; navigate:(page:ProjectPage)=>void; ended:Promise<string>};
+export type JoinedProject={root:HTMLDialogElement; name:string; host:string; hostedId?:string; readonly count:number; readonly peopleCount:number; readonly page:ProjectPage; navigate:(page:ProjectPage)=>void; ended:Promise<string>};
 const request = (request:Request)=>invoke<State>('together',{request});
 const btn = (action:string,label:string,cls='') =>
   `<button type="button" data-do="${action}" class="${cls}">${label}</button>`;
@@ -91,7 +90,6 @@ export function launchTogether(
     stopScanning();
     clearInterval(timer);
     unlisten?.();
-    document.querySelector<HTMLDialogElement>('#triage-dialog[data-shared]')?.close();
     chat?.dispose();feed=undefined;
     editor()?.close();
     root.close();
@@ -342,7 +340,7 @@ export function launchTogether(
     const ended=new Promise<string>(accept=>endSession=accept);
     resolve({root,name:data!.project.name,host:state.peer||'the host',hostedId:host()?data!.project.id:undefined,ended,
       get count(){return data!.tasks.length;},get peopleCount(){return data!.people?.length??0;},
-      get triageCount(){return queue(data!.tasks,data!.triage).length;},get page(){return section;},navigate});
+      get page(){return section;},navigate});
     editor().oncancel=ev=>{ev.preventDefault();void cancelEditor();};
   }
   function participants(){
@@ -372,7 +370,7 @@ export function launchTogether(
     for(const node of root.querySelectorAll('#tg-live, #tg-edit-status')){
       if(node.textContent!==message) node.textContent=message;
     }
-    for(const b of root.querySelectorAll<HTMLButtonElement>('.space-members button,[data-triage-open],[data-triage-task],[data-do=new],[data-do=delete-project],[data-add],[data-restore],#tg-edit [type=submit], [data-do=archive-card]')){
+    for(const b of root.querySelectorAll<HTMLButtonElement>('.space-members button,[data-do=new],[data-do=delete-project],[data-add],[data-restore],#tg-edit [type=submit], [data-do=archive-card]')){
       b.disabled=paused()||saving||b.hasAttribute('data-conflict');
     }
   }
@@ -401,9 +399,9 @@ export function launchTogether(
   }
   function summaryPage(snapshot:Snapshot){
     const {tasks,lanes,modules,project}=snapshot;
-    if(section==='overview') return spaceSummary(tasks,snapshot)+dashboard(tasks,modules,lanes,project.key);
+    if(section==='overview') return spaceSummary(snapshot)+dashboard(tasks,modules,lanes,project.key);
     if(section==='archive') return '<div class="quiet-state">Only the host can view and restore archived work items.</div>';
-    if(section==='work'||section==='triage'||section==='people') return '';
+    if(section==='work'||section==='people') return '';
     const tag=section==='labels', cycle=section==='cycles', noun=tag?'label':'module';
     const top=cycle?gantt(tasks,snapshot.cycles,project.key):
       `<div class="tg-row tg-group-head"><p>${tag?'Tag work across modules. Each item can have several labels, such as Blocked or Needs review.':'Group work by feature or deliverable. Each item belongs to one module, such as Reporting.'}</p>
@@ -436,19 +434,13 @@ export function launchTogether(
     const title=pageTitle(section);
     el('.page-header h1').textContent=title;
     target.setAttribute('aria-label','Shared '+title.toLowerCase());
-    el('[data-do=new]').hidden=!work&&section!=='triage';
+    el('[data-do=new]').hidden=!work;
     el('.toolbar').hidden=!work&&!archive;
     el('#tg-workspace').hidden=!work&&section!=='overview';
     navigationChanged();
     if(section==='people'){
       target.className='people-view';
       mountPeople(target,data.people??[],host()?saveWorkspaceOp:undefined);
-      status();
-      return;
-    }
-    if(section==='triage'){
-      target.className='triage';
-      mountTriage(target,data.tasks,data.triage,project.key,saveWorkspaceOp,edit);
       status();
       return;
     }
@@ -614,7 +606,7 @@ export function launchTogether(
     }catch(err){report(String(err));}
     finally{polling=false;}
   }
-  async function saveWorkspaceOp(op:NoteOp|TriageOp|PeopleOp){
+  async function saveWorkspaceOp(op:NoteOp|PeopleOp){
     if(!data||saving||busy||paused()) throw new Error('Wait for the current action to finish.');
     saving=true;
     attempt++;
@@ -722,7 +714,7 @@ export function launchTogether(
   async function click(button:HTMLButtonElement){
     if(busy) return;
     const {do:action,card,add,restore,gantt,dashboard}=button.dataset;
-    if(button.dataset.spaceLink==='triage'||button.dataset.spaceLink==='people')return navigate(button.dataset.spaceLink);
+    if(button.dataset.spaceLink==='people')return navigate(button.dataset.spaceLink);
     if(gantt||dashboard) return edit(data!.tasks.find(t=>t.id===(gantt??dashboard)));
     if(data && (section==='modules'||section==='labels')){
       const {groupNew,groupAdd,groupEdit,groupDelete}=button.dataset;

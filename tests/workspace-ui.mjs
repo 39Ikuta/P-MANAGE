@@ -51,12 +51,6 @@ try{
             if(op.kind==='person_remove')board.people=board.people.filter(n=>n!==op.name);
             return structuredClone(board);
           }
-          case 'workspace_triage':{
-            if(op.kind!=='triage'||(board.triage?.[op.id]?.revision??0)!==op.revision) throw new Error('Review the updated record.');
-            board.triage??={};
-            board.triage[op.id]={fields:op.fields,revision:op.revision+1};
-            return structuredClone(board);
-          }
           case 'workspace_note':{
             const existing=board.notes.find(n=>n.id===op.id);
             if(op.kind==='note_add'){
@@ -162,7 +156,7 @@ try{
     }));
   });
   await nav('home');await openProject('p1');await nav('overview');
-  await expect(loc('[data-page="triage"] small')).toHaveText('3');
+  await expect(loc('[data-page=triage], [data-space-link=triage], #project-view option[value=triage]')).toHaveCount(0);
   await loc('[data-space-link=people]').click();
   const members=loc('.space-members');
   for(const name of ['Nica <img src=x>','Rex']){
@@ -195,9 +189,8 @@ try{
   await projectView.selectOption('archive');
   await expect(loc('[data-page=archive]')).toBeInViewport({ratio:1});
   await projectView.selectOption('overview');
-  await expect(loc('[data-space-link=triage]')).toContainText('3 need triage');
-  await loc('[data-space-link=triage]').click();
-  await expect(loc('[data-triage-open]')).toHaveCount(3);
+  await expect(loc('.space-summary button')).toHaveCount(1);
+  await expect(loc('[data-space-link=people]')).toContainText('Rex');
   await nav('people');
   await page.evaluate(()=>window.qa.confirm=false);
   await page.getByRole('button',{name:'Remove Rex'}).click();
@@ -208,7 +201,7 @@ try{
   await expect(members.getByRole('status')).toHaveText('Removed Rex');
   await expect(loc('[data-page=people] small')).toHaveText('1');
   await nav('overview');
-  console.log('PASS Project members, escaped names, confirmation, independent triage counts and navigation');
+  console.log('PASS Project members, escaped names, confirmation, single member summary and navigation');
   await expect(loc('.db-outlook')).toHaveAttribute('data-projection','forecast');
   await expect(loc('.db-outlook')).toContainText('14 days remaining');
   await expect(loc('.db-ring strong')).toHaveText('50%');
@@ -234,31 +227,9 @@ try{
     window.qa.timeline[3].title='Prepare controls report';
   });
   await page.setViewportSize({width:1000,height:640});
-  await expect(loc('.sidebar [data-page=triage]')).toBeVisible();
-  await nav('triage');
-  const queue=loc('[data-triage-open]');
-  const form=loc('#triage-dialog');
-  await expect(queue).toHaveCount(3);
-  await expect(queue.first()).toHaveAttribute('data-triage-open','row3');
-  await loc('[data-triage-open=row5]').click();
-  const saved={category:'reconciliation',risk:'critical',stage:'review',owner:'Mae',reviewer:'Joel',
-    reference:'FIN-092',evidence:'DOC-44',action:'Confirm reconciling entries',follow_up:'2027-01-05'};
-  for(const [key,value] of Object.entries(saved)){
-    const field=form.locator('[name='+key+']');
-    if(['category','risk','stage'].includes(key)) await field.selectOption(value);
-    else await field.fill(value);
-  }
-  await page.screenshot({path:output+'/triage-form.png'});
-  await form.getByRole('button',{name:'Save triage'}).click();
-  await expect(form).toBeHidden();
-  await nav('work');await nav('triage');
-  await expect(queue.first()).toHaveAttribute('data-triage-open','row5');
-  await page.setViewportSize({width:1440,height:980});
-  await page.screenshot({path:output+'/triage.png'});
-  await page.getByRole('combobox',{name:'Department'}).selectOption({label:'Finance'});
-  await expect(queue).toHaveCount(1);
-  await queue.click();
-  for(const [key,value] of Object.entries(saved)) await expect(form.locator('[name='+key+']')).toHaveValue(value);
-  console.log('PASS Local triage intake, critical risk ahead of overdue, Finance filter and persisted review details');
+  await nav('work');
+  await expect(loc('[data-page=triage], #triage-dialog, [data-triage-open]')).toHaveCount(0);
+  await expect(loc('#project-view option')).toHaveText(['Overview','Work items','People','Modules','Labels','Cycles','Archive']);
+  console.log('PASS Local navigation keeps seven views without Triage');
   expect(errors).toEqual([]);
 }finally{await browser?.close();await server.close();}

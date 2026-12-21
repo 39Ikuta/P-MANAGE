@@ -278,24 +278,8 @@ try{
      await a.click('[data-ws=notes]');
      await expect(a.locator('.ws-note')).toContainText('Signed off');
      ok('Real '+previousVersion+' upgrade, pre-upgrade SQLite copy, preserved creator and local note attribution');
-     await a.click('[data-page=triage]');
-     await a.click('[data-triage-open]');
-     const form=a.locator('#triage-dialog');
-     await form.locator('[name=category]').selectOption('kpi');
-     await form.locator('[name=risk]').selectOption('medium');
-     await form.locator('[name=owner]').fill('Marie');
-     await form.locator('[name=reviewer]').fill('  MARIE  ');
-     await form.locator('[type=submit]').click();
-     await expect(form.locator('[role=alert]')).toContainText('different');
-     await form.locator('[name=reviewer]').fill('Jo');
-     await form.locator('[name=follow_up]').fill('2027-01-15');
-     await form.locator('[type=submit]').click();
-     await expect(a.locator('[data-triage-open]')).toContainText('KPI reporting');
-     await a.reload();await a.click('.project-nav[data-project="'+id+'"]');await a.click('[data-page=triage]');
-     await a.getByLabel('Department',{exact:true}).selectOption('CorPlan');
-     await expect(a.locator('[data-triage-open]')).toContainText('2027-01-15');
-     ok('CorPlan intake, distinct reviewer check and follow-up preserved on local reload');
-     const before=(await db(a,'workspace',{project_id:id})).triage;
+     await expect(a.locator('[data-page=triage], #project-view option[value=triage]')).toHaveCount(0);
+     const before=await db(a,'tasks',{project_id:id});
      await a.selectOption('#project-view','people');
      await a.getByLabel('Member name').fill('Kris');
      await a.getByRole('button',{name:'Add member'}).click();
@@ -303,8 +287,9 @@ try{
      await a.reload();await a.click('.project-nav[data-project="'+id+'"]');
      await a.selectOption('#project-view','overview');
      await expect(a.locator('[data-space-link=people]')).toContainText('Kris');
-     assert.deepEqual((await db(a,'workspace',{project_id:id})).triage,before);
-     ok('Member saved after upgrade and reload without altering a triage record');
+     assert.deepEqual(await db(a,'tasks',{project_id:id}),before);
+     assert.ok(!('triage' in await db(a,'workspace',{project_id:id})));
+     ok('Member saved after upgrade and reload without altering work items');
    }
    const project=await db(a,'create_project',{name:'Local only'});
    await a.reload();await a.click('[data-action=together]');await btn(a,'host-form').click();
@@ -485,8 +470,8 @@ try{
    await expect(p.locator('.space-members li')).toContainText('Kris');
    await p.selectOption('#project-view','overview');
    await expect(p.locator('[data-space-link=people]')).toContainText('Kris');
-   await p.click('[data-space-link=triage]');
-   await expect(p.locator('[data-triage-open]')).toHaveCount(1);
+   await expect(p.locator('[data-space-link=triage], [data-shared-page=triage], #project-view option[value=triage]')).toHaveCount(0);
+   await expect(p.locator('#shared-project-tabs [data-shared-page]')).toHaveCount(7);
    for(const [key,name] of [['labels','Supplies'],['modules','Purchasing'],['cycles','Planning cycle']]){
     await sharedTab(p,key).click();
     await expect(sharedTab(p,key)).toHaveAttribute('aria-current','page');
@@ -506,7 +491,7 @@ try{
    await sharedTab(p,'work').click();
    await card(p,'Order supplies').waitFor();
   }
-  ok('Both shared sidebars expand, select all eight sections, open associated work, and keep host archives private');
+  ok('Both shared sidebars expand, select all seven sections, open associated work, and keep host archives private');
  }
  if(!process.env.PMT_BENCH){
    for(const [section,name] of [['labels','To review'],['modules','Field office']]){
@@ -632,20 +617,10 @@ try{
  ok('Editing presence, conflict warning, retained draft and explicit refresh');
  if(!process.env.PMT_BENCH){
   const done=lanes.find(l=>l.status==='done');
-  for(const p of [a,b]) await sharedTab(p,'triage').click();
-  const intake=p=>p.locator('[data-triage-open]').filter({hasText:'Order supplies'});
-  await intake(b).click();
-  const triage=p=>p.locator('#triage-dialog');
-  await triage(b).locator('[name=category]').selectOption('reconciliation');
-  await triage(b).locator('[name=risk]').selectOption('high');
-  await triage(b).locator('[name=stage]').selectOption('review');
-  for(const [name,value] of Object.entries({owner:'Ben',reviewer:'Ana',action:'Check variance',follow_up:'2027-01-04',reference:'FIN-08'})){
-    await triage(b).locator('[name='+name+']').fill(value);
+  for(const p of [a,b]){
+    await assert.rejects(cmd(p,'save',{op:{kind:'triage',id:order.id,revision:0,fields:{}}}),/Action unavailable/);
   }
-  await triage(b).locator('[type=submit]').click();
-  await expect(intake(a)).toContainText('Awaiting review');
-  await expect(intake(a)).toContainText('FIN-08');
-  ok('Guest triage of an existing item reaches host with follow-up and review requested');
+  ok('Host and guest reject retired Triage requests');
   await sharedTab(a,'overview').click();
   await sharedTab(b,'cycles').click();
   const row=b.locator('[data-gantt]').filter({hasText:'Order supplies'});
@@ -666,19 +641,7 @@ try{
     }
   };
   await captureLiveSummary(a,'.dashboard','dashboard.png');
-  await sharedTab(a,'triage').click();
-  await expect(intake(a)).toContainText('Work completed');
-  await intake(a).click();
-  await triage(a).locator('[name=stage]').selectOption('reviewed');
-  await triage(a).locator('[name=evidence]').fill('DOC-78');
-  await triage(a).locator('[type=submit]').click();
-  await expect(intake(a)).toHaveCount(0);
-  await a.getByLabel('Queue view').selectOption('closed');
-  await intake(a).click();
-  await expect(triage(a).locator('[name=evidence]')).toHaveValue('DOC-78');
-  await triage(a).getByRole('button',{name:'Cancel'}).click();
-  ok('Completed work remains pending until checked, then retains evidence in closed triage');
-  await sharedTab(a,'overview').click();
+  await expect(a.locator('[data-space-link=triage]')).toHaveCount(0);
   await captureLiveSummary(b,'.gantt','gantt.png');
   await row.click();
   await b.selectOption('#tg-task [name=lane_id]',lanes[0].id);
@@ -751,7 +714,7 @@ try{
  const workspace=await db(reopened,'workspace',{project_id});
  assert.equal(workspace.notes[0].body,'Meet Friday');
  if(!process.env.PMT_BENCH)assert.deepEqual(workspace.people,['Kris']);
- if(!process.env.PMT_BENCH) assert.equal(workspace.triage[order.id].fields.evidence,'DOC-78');
+ assert.ok(!('triage' in workspace));
  assert.ok(Object.values(workspace.creators).includes('Ben'));
  ok('Revocation, guest personal workspace unchanged and host restart persistence');
  await reopened.click('.project-nav[data-project="'+project_id+'"]');

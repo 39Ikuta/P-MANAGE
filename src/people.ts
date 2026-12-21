@@ -1,27 +1,17 @@
 import {confirm} from '@tauri-apps/plugin-dialog';
 import {escapeHtml as e} from './domain.mjs';
-import {queue} from './triage';
-import type {Task} from './types';
 import type {Workspace} from './workspace';
 import './people.css';
 
 export type PeopleOp={kind:'person_add'|'person_remove';name:string};
 
-export function spaceSummary(tasks:Task[],workspace:Workspace){
+export function spaceSummary(workspace:Workspace){
   const people=workspace.people??[];
-  const active=queue(tasks,workspace.triage);
-  const intake=active.filter(row=>!row.fields).length;
-  const urgent=active.filter(row=>row.group===0).length;
-  const overdue=active.filter(row=>row.late).length;
   const preview=people.slice(0,3).map(e).join(' · ')+(people.length>3?' · +'+(people.length-3):'');
   return `<section class="space-summary" aria-label="Project space">
     <button type="button" data-space-link="people">
       <span><strong>Project members</strong> <b>${people.length}</b></span>
       <span>${preview||'View the team for this project'}</span>
-    </button>
-    <button type="button" data-space-link="triage">
-      <span><strong>Triage</strong> <b>${active.length} active</b></span>
-      <span>${intake} ${intake===1?'needs':'need'} triage · ${urgent} to escalate · ${overdue} overdue</span>
     </button>
   </section>`;
 }
@@ -57,7 +47,7 @@ export function mountPeople(root:HTMLElement,people:string[],save?:(op:PeopleOp)
     field.readOnly=true;
     form.querySelector('button')!.disabled=true;
     try{
-      if(op.kind==='person_remove'&&!await confirm(`Remove ${op.name} from this project? Existing work and Triage records will stay unchanged.`,
+      if(op.kind==='person_remove'&&!await confirm(`Remove ${op.name} from this project? Existing work items will stay unchanged.`,
         {title:'Remove project member',kind:'warning'}))return;
       status.textContent='Saving…';
       await save!(op);

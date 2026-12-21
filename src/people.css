@@ -1,4 +1,4 @@
-.space-summary { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:16px 0 }
+.space-summary { display:grid; grid-template-columns:minmax(0,1fr); margin:16px 0 }
 .space-summary button { min-width:0; padding:15px 18px; display:grid; justify-items:start; justify-content:stretch; text-align:left; gap:7px; border-radius:10px }
 .space-summary button>span:first-child { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:14px }
 .space-summary b,.person-icon { background:var(--surface-soft); border:1px solid var(--line); border-radius:16px; font-size:12px; padding:2px 9px; font-weight:600 }
@@ -14,7 +14,6 @@
 .space-members li strong { flex:1; overflow-wrap:anywhere }
 .person-icon { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; background:var(--project-accent); color:white; font-size:15px }
 .space-members li button { padding:6px 10px; font-size:12px }
-@media(max-width:880px){.space-summary {grid-template-columns:1fr}}
 .space-summary button { grid-template-columns:minmax(0,1fr); position:relative; padding-right:42px; box-shadow:0 1px 3px #182c4a0b }
 .space-summary button::after { content:"›"; position:absolute; top:50%; right:16px; transform:translateY(-50%); font-size:23px; color:var(--muted) }
 .space-summary button:hover { border-color:var(--project-accent) }

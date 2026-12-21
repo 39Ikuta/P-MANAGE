@@ -4,7 +4,6 @@ import type { Task } from './types';
 export const projectPages = [
   ['overview', 'Overview', 'chart-no-axes-combined'],
   ['work', 'Work items', 'columns-3'],
-  ['triage', 'Triage', 'inbox'],
   ['people', 'People', 'users-round'],
   ['modules', 'Modules', 'box'],
   ['labels', 'Labels', 'tags'],

@@ -285,7 +285,6 @@ impl Session {
             "move" => "moved",
             "edit" => "updated",
             "group" => "updated project groups",
-            "triage" => "updated triage for",
             "person_add" if local => "added a project member",
             "person_remove" if local => "removed a project member",
             "note_add" => "added a workspace note",

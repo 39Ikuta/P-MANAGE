@@ -8,7 +8,6 @@ export interface WorkspaceNote {
 export interface WorkspaceEvent { actor:string; at:number; action:string; task_id?:string|null }
 export interface Workspace {
   people?:string[];
-  triage?:import('./triage').Register;
   notes:WorkspaceNote[];
   events:WorkspaceEvent[];
   creators:Record<string,string>;

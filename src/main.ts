@@ -11,7 +11,6 @@ import { gantt } from './gantt';
 import {mountOfflineChat, offlineAttachments} from './chat';
 import { pageTitle, projectPages, workMetrics, type ProjectPage } from './project-pages';
 import { mountPeople, spaceSummary } from './people';
-import { mountTriage, queue } from './triage';
 import { mountWorkspace, type Workspace } from './workspace';
 import { connectionMarkup, mountConnections, assistantMarkup, mountAssistant } from './ai';
 
@@ -48,7 +47,7 @@ function syncSharedNavigation(){
    if(active) entry.setAttribute('aria-current','page');
    else entry.removeAttribute('aria-current');
  }
- for(const [id,n] of Object.entries({work:joined.count,people:joined.peopleCount,triage:joined.triageCount})){
+ for(const [id,n] of Object.entries({work:joined.count,people:joined.peopleCount})){
    const count=app.querySelector(`#shared-project-tabs [data-shared-page="${id}"] small`);
    if(count)count.textContent=String(n);
  }
@@ -165,7 +164,6 @@ function projectViewPicker(){
 }
 function projectTabs(count:number,shared=false){
  const counts:Partial<Record<ProjectPage,number>>={work:count,
-   triage:shared?0:queue(tasks,workspace?.triage).length,
    people:shared?0:workspace?.people?.length??0};
  return projectPages.map(([id,title,ico])=>nav(id,title,ico,counts[id],shared)).join('');
 }
@@ -181,7 +179,7 @@ function workView(){const items=tasks.filter(t=>matchesTask({...t,key:project?.k
 function homeView(){const active=allTasks.filter(t=>t.status!=='done');return heading('Good work starts here.','Your projects, priorities, and next steps. All in one place.',button('new-project','New project','plus','primary'))+stats(allTasks)+`<div class="section-heading"><h2>Project spaces <span>${projects.length+(joined?1:0)}</span></h2><span class="muted">A place for every piece of work</span></div>`+(projects.length||joined?`<div class="project-grid">${sharedCard()}${projects.map(p=>{const ts=allTasks.filter(t=>t.project_id===p.id),done=ts.filter(t=>t.status==='done').length;return `<button class="project-card" data-project="${e(p.id)}"><div class="project-card-top"><span class="project-emblem" style="background:${color(p.theme_colors[0]||p.color)}">${e(p.icon==='folder'?'':p.icon)||icon('folder-kanban')}</span><span class="task-id">${e(p.key)}</span>${icon('arrow-up-right')}</div><h3>${e(p.name)}</h3><p>${e(p.notes||'Plan, organize, and move work forward.')}</p><div class="progress"><span style="width:${ts.length?done/ts.length*100:0}%"></span></div><div class="project-card-bottom"><span>${ts.length} work items</span><span>${done} completed</span></div></button>`;}).join('')}</div>`:empty('Make room for your next project','Create a project space to start organizing your office work.','new-project','Create your first project'))+`<div class="section-heading"><h2>Needs your attention <span>${active.length}</span></h2></div>`+(active.length?`<div class="task-list">${[...active].sort((a,b)=>(a.due_date||'9999').localeCompare(b.due_date||'9999')).slice(0,12).map(t=>taskCard(t,true)).join('')}</div>`:`<div class="quiet-state">${icon('coffee')}You’re all caught up. New priorities will appear here.</div>`);}
 function overviewView(){
  return heading(project!.name,project!.notes||'Project progress and delivery outlook',button('project-settings','Project settings','settings-2'))
-   +spaceSummary(tasks,workspace!)+dashboard(tasks,modules,lanes,project!.key)+'<div class="workspace-slot"></div>'
+   +spaceSummary(workspace!)+dashboard(tasks,modules,lanes,project!.key)+'<div class="workspace-slot"></div>'
    +`<div class="project-facts"><span>Project key <b>${e(project!.key)}</b></span><span>Created <b>${new Date(project!.created_at).toLocaleDateString()}</b></span></div>`;
 }
 function collectionsView(){const type=page==='labels'?'label':page==='modules'?'module':'cycle',items=type==='label'?labels:type==='module'?modules:cycles;return heading(page[0].toUpperCase()+page.slice(1),type==='label'?'A little structure goes a long way.':type==='module'?'Group related work around a shared outcome.':'Plan focused periods of work.',button('new-'+type,'New '+type,'plus','primary'))+(type==='cycle'?gantt(tasks,cycles,project!.key):'')+(items.length?`<div class="collection-list">${items.map(item=>{const related=tasks.filter(t=>type==='label'?t.label_ids.includes(item.id):type==='module'?t.module_id===item.id:t.cycle_id===item.id);return `<div class="collection-row"><span class="project-emblem" style="background:${'color' in item?color(item.color):'var(--accent)'}">${icon(type==='label'?'tag':type==='module'?'box':'repeat-2')}</span><div><h3>${e(item.name)}</h3><p>${'description' in item?e(item.description):'start_date' in item?e(item.start_date)+' → '+e(item.end_date):'Reusable project label'}</p></div><span class="muted">${related.filter(t=>t.status==='done').length}/${related.length} completed</span><button data-collection-edit="${e(item.id)}" data-type="${type}" class="icon-button" aria-label="Edit ${e(item.name)}">${icon('pencil')}</button><button data-collection-delete="${e(item.id)}" data-type="${type}" class="icon-button danger" aria-label="Delete ${e(item.name)}">${icon('trash-2')}</button></div>`;}).join('')}</div>`:empty('No '+page+' yet','Organize work in a way that makes sense for this project.','new-'+type,'Create '+type));}
@@ -193,7 +191,7 @@ async function render(){
    joined.root.close();
    document.body.append(joined.root);
  }
- app.innerHTML=`<aside id="app-sidebar" class="sidebar"><button class="brand" data-page="home"><span class="brand-mark"><b></b><b></b><b></b></span><span>p-manage<small>OFFICE BOARD</small></span></button><button class="global-search" data-action="search">${icon('search')}<span>Search anything</span><kbd>Ctrl K</kbd></button><nav>${nav('home','Home','house',allTasks.filter(t=>t.status==='doing').length)}${nav('ai','AI assistant','sparkles')}<div class="sidebar-heading">PROJECT SPACES<button data-action="new-project" class="icon-button" aria-label="New project">${icon('plus')}</button></div><div class="project-navigation">${sharedNavigation()}${projects.map(p=>`<button class="project-nav ${project?.id===p.id?'selected':''}" data-project="${e(p.id)}"><span class="project-dot" style="background:${color(p.theme_colors[0]||p.color)}"></span><span>${e(p.name)}</span>${project?.id===p.id?icon('chevron-down'):''}</button>${project?.id===p.id?`<div class="project-tabs">${projectTabs(tasks.length)}${pins.filter(pin=>pin.kind==='task').map(pin=>{const t=tasks.find(t=>t.id===pin.item_id);return t?`<button class="nav" data-task="${e(t.id)}">${icon('pin')}<span>${e(t.title)}</span></button>`:'';}).join('')}</div>`:''}`).join('')}</div></nav><div class="sidebar-bottom"><div class="local-status"><span></span>${page==='shared'?(joined?.hostedId?'Hosting <small>Saved on this device</small>':'Shared workspace <small>Saved on the host</small>'):'Local workspace <small>Saved on this device</small>'}</div>${nav('settings','Settings','settings-2')}<div class="developer">Developed by:<br><b>PNSLAI Dev Team</b></div></div></aside><main><div class="topbar"><div><button type="button" class="icon-button" id="sidebar-toggle" aria-controls="app-sidebar">${icon('panel-left')}</button><span>${page==='shared'?e(joined?.name):project?e(project.name):'Workspace'}</span>${icon('chevron-right')}${projectViewPicker()}</div><div><span class="today">${new Date().toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'})}</span>${page==='shared'?'':button('together',joined?`<span aria-live="polite">${e(joined.root.dataset.returnLabel||'Shared project')}</span>`:'Collaborate','users-round')}</div></div><div class="page-content">${page==='shared'?'':page==='home'?homeView():page==='work'?workView():page==='overview'?overviewView():page==='people'?heading('People','Manage membership for this project space.')+'<section id="project-people"></section>':page==='triage'?heading('Triage','Route work, track exceptions and follow up on reviews.',button('new-task','New work item','plus','primary'))+'<section class="triage"></section>':['modules','labels','cycles'].includes(page)?collectionsView():page==='settings'?settingsView():page==='ai'?assistantMarkup():heading('Archive','Archived work stays here, with its history.')+'<div id="archived-content"></div>'}</div><footer><span>Pinoy Management Office Board</span><span>Thoughtful work. Steady progress.</span></footer></main><div id="detail"></div>`;
+ app.innerHTML=`<aside id="app-sidebar" class="sidebar"><button class="brand" data-page="home"><span class="brand-mark"><b></b><b></b><b></b></span><span>p-manage<small>OFFICE BOARD</small></span></button><button class="global-search" data-action="search">${icon('search')}<span>Search anything</span><kbd>Ctrl K</kbd></button><nav>${nav('home','Home','house',allTasks.filter(t=>t.status==='doing').length)}${nav('ai','AI assistant','sparkles')}<div class="sidebar-heading">PROJECT SPACES<button data-action="new-project" class="icon-button" aria-label="New project">${icon('plus')}</button></div><div class="project-navigation">${sharedNavigation()}${projects.map(p=>`<button class="project-nav ${project?.id===p.id?'selected':''}" data-project="${e(p.id)}"><span class="project-dot" style="background:${color(p.theme_colors[0]||p.color)}"></span><span>${e(p.name)}</span>${project?.id===p.id?icon('chevron-down'):''}</button>${project?.id===p.id?`<div class="project-tabs">${projectTabs(tasks.length)}${pins.filter(pin=>pin.kind==='task').map(pin=>{const t=tasks.find(t=>t.id===pin.item_id);return t?`<button class="nav" data-task="${e(t.id)}">${icon('pin')}<span>${e(t.title)}</span></button>`:'';}).join('')}</div>`:''}`).join('')}</div></nav><div class="sidebar-bottom"><div class="local-status"><span></span>${page==='shared'?(joined?.hostedId?'Hosting <small>Saved on this device</small>':'Shared workspace <small>Saved on the host</small>'):'Local workspace <small>Saved on this device</small>'}</div>${nav('settings','Settings','settings-2')}<div class="developer">Developed by:<br><b>PNSLAI Dev Team</b></div></div></aside><main><div class="topbar"><div><button type="button" class="icon-button" id="sidebar-toggle" aria-controls="app-sidebar">${icon('panel-left')}</button><span>${page==='shared'?e(joined?.name):project?e(project.name):'Workspace'}</span>${icon('chevron-right')}${projectViewPicker()}</div><div><span class="today">${new Date().toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'})}</span>${page==='shared'?'':button('together',joined?`<span aria-live="polite">${e(joined.root.dataset.returnLabel||'Shared project')}</span>`:'Collaborate','users-round')}</div></div><div class="page-content">${page==='shared'?'':page==='home'?homeView():page==='work'?workView():page==='overview'?overviewView():page==='people'?heading('People','Manage membership for this project space.')+'<section id="project-people"></section>':['modules','labels','cycles'].includes(page)?collectionsView():page==='settings'?settingsView():page==='ai'?assistantMarkup():heading('Archive','Archived work stays here, with its history.')+'<div id="archived-content"></div>'}</div><footer><span>Pinoy Management Office Board</span><span>Thoughtful work. Steady progress.</span></footer></main><div id="detail"></div>`;
  createIcons({icons});bind();revealCurrentPage();
  for(const entry of app.querySelectorAll<HTMLButtonElement>('[data-shared-project]')){
    entry.onclick=()=>{
@@ -231,22 +229,6 @@ async function render(){
      });
    }
    drawMembers();
- }
- if(page==='triage'&&project&&workspace){
-   const project_id=project.id;
-   const root=app.querySelector<HTMLElement>('.triage')!;
-   const draw=()=>mountTriage(root,tasks,workspace?.triage,project!.key,async op=>{
-     try{
-       workspace=await call<Workspace>('workspace_triage',{project_id,op});
-       draw();
-       app.querySelector('[data-page=triage] small')!.textContent=String(queue(tasks,workspace.triage).length);
-       notify('Triage saved');
-     }catch(err){
-       await reload();
-       throw err;
-     }
-   },task=>void safely(async()=>{selected=task;historyTab=false;await renderDetail();}));
-   draw();
  }
  const slot=app.querySelector<HTMLElement>('.workspace-slot');
  if(slot&&project&&workspace) attachPanel(slot,project.id,workspace);
@@ -423,4 +405,4 @@ async function start(){
 void start();
 // The upstream CLI/MCP may share this database. Refresh only when the external SQLite version changes.
 let externalVersion:number|undefined;
-setInterval(()=>{if(!isTauri()||busy||page==='shared'||overlay.innerHTML||document.querySelector('#triage-dialog, .triage :focus, .space-members :focus, .space-members[aria-busy=true], #task-form[data-dirty=true], #task-form :focus, .ws-composer :focus'))return;void safely(async()=>{const version=await call<number>('data_version');if(externalVersion!==undefined&&version!==externalVersion)await reload();externalVersion=version;});},2000);
+setInterval(()=>{if(!isTauri()||busy||page==='shared'||overlay.innerHTML||document.querySelector('.space-members :focus, .space-members[aria-busy=true], #task-form[data-dirty=true], #task-form :focus, .ws-composer :focus'))return;void safely(async()=>{const version=await call<number>('data_version');if(externalVersion!==undefined&&version!==externalVersion)await reload();externalVersion=version;});},2000);

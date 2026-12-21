@@ -6,9 +6,9 @@
 
 p-manage is a fork of OpenBoard rebuilt for Windows with Tauri v2, Rust, SQLite, and a TypeScript interface. Manage projects on your PC or collaborate over a local network. No account or dedicated server is required.
 
-Version **0.4.9** brings [People and Triage into Project Spaces](docs/TRIAGE.md#project-space-navigation). Open Overview to see the team and current queue together. Use the menu beside the project name to change sections even with the sidebar hidden. Upgrade both PCs. This build backs up the existing desktop database before migrating it to schema 11.
+Use [People](docs/TRIAGE.md#project-space-navigation) to manage project members. Overview links directly to the team. Use the menu beside the project name to change sections even with the sidebar hidden.
 
-Version **0.4.8** adds [department triage](docs/TRIAGE.md) to local and shared projects. Route work to CorPlan, Compliance or Finance, track reviews and find closed evidence references. Update both PCs. The host makes a pre-upgrade copy of the existing desktop database. Older builds cannot open the upgraded database.
+Triage has been retired in this working copy. Previous reviews remain in local data and backups. They are excluded from live project views and Together snapshots. Update both PCs when sharing.
 
 Version **0.4.7** adds [offline conversations, linked files, a Gantt timeline and a project dashboard](docs/TOGETHER.md#chat-and-file-transfers). Update both PCs. Select the chat bubble at the bottom right to open live chat or read saved conversations offline. A guest keeps the content already synced to their PC after removal. See the [feature specification and verification plan](docs/TOGETHER-0.4.7-SPEC.md).
 
