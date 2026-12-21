@@ -1,5 +1,16 @@
 # Department triage for p-manage Together
 
+## Project Space navigation
+
+Choose a project. The menu next to its name switches between Overview, Work items, Triage, People, Modules, Labels, Cycles and Archive. It stays available when the sidebar is collapsed.
+
+- **Overview** shows the member list and active Triage counts. Select either summary to open that section.
+- **People** lists the people assigned to this project. Enter a display name and select **Add member**. To remove someone, choose **Remove** and confirm. Use a distinct name for each person in the project. The project owner manages the list locally and the host manages it during sharing. Guests can see the list. Changes appear in Activity and are included in project backups.
+- **Triage** counts active items. It includes unfinished reviews on completed work. The Work items count covers all unarchived items. Adding or removing a project member leaves the work item, owner and reviewer fields unchanged.
+- **Collaborate** controls access separately. Adding a member does not send an invitation. Removing a member does not disconnect a guest. Use the session controls to revoke access. Treat names in exports and shared workspaces as internal information.
+
+Version 0.4.9 opens schema 11. For existing desktop projects the app makes a pre-upgrade SQLite backup before migration. Existing projects start with an empty member list. No one is enrolled from older notes or review records.
+
 ## Assessment and scope
 The 0.4.7 board records priority, due dates, activity, creators and shared files. A creator is not necessarily responsible for follow-up. Overview estimates throughput from completed work, which cannot establish that an exception has been checked. Work item notes can be searched and edited by collaborators. Keep review metadata separate from those notes.
 

@@ -12,6 +12,7 @@ mod store;
 mod transfer;
 mod workspace;
 mod triage;
+mod people;
 
 pub use workspace::with_actor;
 

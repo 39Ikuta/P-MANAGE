@@ -18,7 +18,8 @@ const FORMAT: &str = "openboard";
 /// default theme.
 /// Version 9 adds workspace notes, task creators, and project activity.
 /// Version 10 adds task triage records to project metadata.
-const VERSION: u32 = 10;
+/// Version 11 adds project members.
+const VERSION: u32 = 11;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "lowercase")]

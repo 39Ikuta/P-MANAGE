@@ -58,7 +58,7 @@ pub(crate) fn backup_before_migration(c: &Connection, applied: usize) -> Result<
     {
         let dir = path.with_file_name("backups");
         std::fs::create_dir_all(&dir)?;
-        let version = if applied < 9 { 9 } else { 10 };
+        let version = applied.max(8) + 1;
         let target = dir.join(format!("before-workspace-v{version}-{}.sqlite", db::new_id()));
         c.execute("VACUUM INTO ?1", [target.to_string_lossy().as_ref()])?;
     }
@@ -88,6 +88,8 @@ struct Event {
 pub(crate) struct Workspace {
     #[serde(default)]
     triage: BTreeMap<String, crate::triage::Record>,
+    #[serde(default)]
+    people: Vec<String>,
     notes: Vec<Note>,
     events: Vec<Event>,
     creators: BTreeMap<String, String>,
@@ -219,7 +221,7 @@ fn read(c: &Connection, p: &str, shared: bool, limit: i64) -> Result<Workspace, 
             Ok(Event { id: r.get(0)?, task_id: r.get(1)?, actor: r.get(2)?, at: r.get(3)?, action: r.get(4)? })
         })?
         .collect::<Result<_, _>>()?;
-    Ok(Workspace { triage: crate::triage::read(c, p, shared)?, notes, events, creators: creators(c, Some(p), shared)? })
+    Ok(Workspace { people: crate::people::read(c,p)?, triage: crate::triage::read(c, p, shared)?, notes, events, creators: creators(c, Some(p), shared)? })
 }
 
 pub(crate) fn view(c: &Connection, p: &str, shared: bool) -> Result<Value, CoreError> {
@@ -229,7 +231,7 @@ pub(crate) fn view(c: &Connection, p: &str, shared: bool) -> Result<Value, CoreE
         .into_iter()
         .map(|e| json!({"actor":e.actor,"at":e.at,"action":e.action,"task_id":e.task_id}))
         .collect();
-    Ok(json!({"notes":w.notes,"events":events,"creators":w.creators,"triage":w.triage}))
+    Ok(json!({"notes":w.notes,"events":events,"creators":w.creators,"triage":w.triage,"people":w.people}))
 }
 
 impl ProjectStore {
@@ -245,7 +247,9 @@ impl ProjectStore {
             if project.archived {
                 return Err(CoreError::invalid("This project is archived."));
             }
-            if op["kind"] == "triage" {
+            if matches!(op["kind"].as_str(), Some("person_add" | "person_remove")) {
+                crate::people::apply(&tx, &p, &op)?;
+            } else if op["kind"] == "triage" {
                 crate::triage::apply(&tx, &p, &op)?;
             } else {
                 apply_note(&tx, &p, NoteOp::deserialize(op).map_err(|_| CoreError::invalid("Invalid note change."))?)?;
@@ -304,6 +308,9 @@ pub(crate) fn import(
             return Err(invalid());
         }
         let cards: HashSet<_> = tasks.iter().filter(|task| task.project_id == *p).map(|task| &task.id).collect();
+        for name in &w.people {
+            crate::people::restore(c, p, name)?;
+        }
         for (id, record) in &w.triage {
             if !cards.contains(id) {
                 return Err(invalid());
@@ -439,6 +446,31 @@ mod tests {
         legacy["workspace"][&p].as_object_mut().unwrap().remove("triage");
         legacy["version"] = json!(9);
         memory().import_json(legacy.to_string(), ImportMode::Merge).unwrap();
+    }
+
+    #[test]
+    fn people_project_roster_is_scoped_to_project_host_managed_and_backed_up() {
+        let db = memory();
+        let p = db.create_project("Operations".into()).unwrap().id;
+        let private = db.create_project("Private".into()).unwrap().id;
+        let add = |name: &str| json!({"kind":"person_add","name":name});
+        let local = |op: Value| with_actor("Ana", || ffi::call(&db,"workspace_people",&json!({"project_id":p,"op":op})));
+        let result = local(add("  Jo  Santos "));
+        assert_eq!(result["ok"]["people"], json!(["Jo Santos"]), "{result}");
+        assert_eq!(result["ok"]["events"][0]["actor"], "Ana");
+        for name in ["jo SANTOS", " ", "A\nB", &"x".repeat(65)] {
+            assert!(local(add(name))["error"].is_object(), "{name}");
+        }
+        assert!(db.shared_apply(&p, &add("Ben"), false).is_err());
+        let board = db.shared_apply(&p, &add("Ben"), true).unwrap();
+        assert_eq!(board["people"], json!(["Ben","Jo Santos"]));
+        assert_eq!(db.shared_snapshot(&private).unwrap()["people"], json!([]));
+        let copy = memory();
+        copy.import_json(db.export_json().unwrap(), ImportMode::Replace).unwrap();
+        assert_eq!(copy.shared_snapshot(&p).unwrap()["people"],board["people"]);
+        let remove = json!({"kind":"person_remove","name":"Ben"});
+        assert!(db.shared_apply(&p,&remove,false).is_err());
+        assert_eq!(local(remove)["ok"]["people"],json!(["Jo Santos"]));
     }
 
     #[test]

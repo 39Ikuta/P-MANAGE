@@ -306,6 +306,15 @@ async fn two_clients_scope_conflicts_permissions_revocation_and_persistence() {
         .await
         .is_err()
     );
+    let add = json!({"action":"save","op":{"kind":"person_add","name":"Pat"}});
+    assert!(c.request(b.clone(), add.clone()).await.is_err());
+    let members = h.request(a.clone(), add).await.unwrap();
+    assert_eq!(members["snapshot"]["people"], json!(["Pat"]));
+    wait(&c, |v| v["snapshot"]["people"] == json!(["Pat"])).await;
+    assert_eq!(members["snapshot"]["tasks"][0], *base);
+    let remove = json!({"action":"save","op":{"kind":"person_remove","name":"Pat"}});
+    assert!(c.request(b.clone(), remove.clone()).await.is_err());
+    assert_eq!(h.request(a.clone(), remove).await.unwrap()["snapshot"]["people"],json!([]));
     let intake = json!({"action":"save","op":{"kind":"triage","id":base["id"],"revision":0,
         "fields":{"category":"control","risk":"high","owner":"Guest","reviewer":"Host","stage":"review",
         "reference":"R-7","evidence":"E-5","action":"Check register","follow_up":"2027-01-01"}}});

@@ -4,7 +4,9 @@
 
 **Developed by: PNSLAI Dev Team**
 
-A local Windows project manager rebuilt from the supplied OpenBoard source using Tauri v2, Rust, SQLite, and a TypeScript interface. No account or server is required.
+p-manage is a fork of OpenBoard rebuilt for Windows with Tauri v2, Rust, SQLite, and a TypeScript interface. Manage projects on your PC or collaborate over a local network. No account or dedicated server is required.
+
+Version **0.4.9** brings [People and Triage into Project Spaces](docs/TRIAGE.md#project-space-navigation). Open Overview to see the team and current queue together. Use the menu beside the project name to change sections even with the sidebar hidden. Upgrade both PCs. This build backs up the existing desktop database before migrating it to schema 11.
 
 Version **0.4.8** adds [department triage](docs/TRIAGE.md) to local and shared projects. Route work to CorPlan, Compliance or Finance, track reviews and find closed evidence references. Update both PCs. The host makes a pre-upgrade copy of the existing desktop database. Older builds cannot open the upgraded database.
 

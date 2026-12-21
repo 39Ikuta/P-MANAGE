@@ -87,6 +87,7 @@ try{
           case 'save':{
             const op=req.op;
             q.ops.push(op);
+            if(op.kind==='person_add')snapshot.people=[...(snapshot.people??[]),op.name];
             if(op.kind==='triage'){
               if(!snapshot.tasks.some(t=>t.id===op.id)||(snapshot.triage?.[op.id]?.revision??0)!==op.revision)
                 throw new Error('Review the updated record.');
@@ -168,9 +169,9 @@ try{
   const assertTabs=async count=>{
     await expect(sharedNav).toHaveAttribute('aria-expanded','true');
     await expect(sharedNav.locator('svg[data-lucide^="chevron"]')).toBeVisible();
-    await expect(tabs.locator('button.nav[data-shared-page]')).toHaveCount(7);
+    await expect(tabs.locator('button.nav[data-shared-page]')).toHaveCount(8);
     await expect(tabs.locator('button.nav[data-shared-page] span')).toHaveText(
-      ['Overview','Work items','Triage','Modules','Labels','Cycles','Archive']);
+      ['Overview','Work items','Triage','People','Modules','Labels','Cycles','Archive']);
     await expect(tab('work').locator('small')).toHaveText(String(count));
     await expect(tab('work')).toHaveClass(/\bactive\b/);
     await expect(sharedTitle).toHaveText('Work items');
@@ -188,7 +189,7 @@ try{
     await el('#tg-workspace [data-ws=notes]').click();
     await draft.fill('Keep this note while browsing tabs');
     const begin=await page.evaluate(()=>window.qa.personalReads.length);
-    const labels={overview:'Work by status',triage:'Order supplies',modules:'Purchasing',labels:'Orders',cycles:'December handover',
+    const labels={overview:'Work by status',people:'Project members',triage:'Order supplies',modules:'Purchasing',labels:'Orders',cycles:'December handover',
       archive:isHost?'Archived order':'Only the host can view and restore archived work items.'};
     for(const [key,text] of Object.entries(labels)){
       await tab(key).click();
@@ -200,6 +201,23 @@ try{
         await expect(el('.dashboard .db-metrics dd').first()).toHaveText(String(count));
         await expect(el('.db-outlook')).toBeVisible();
         await el('.dashboard').screenshot({path:output+'/dashboard-'+isHost+'.png'});
+      }
+      if(key==='people'){
+        if(isHost){
+          await page.getByLabel('Member name').fill('Rae');
+          await page.getByRole('button',{name:'Add member'}).click();
+        }else{
+          await expect(page.getByLabel('Member name')).toHaveCount(0);
+          await expect(el('[data-person]')).toHaveCount(0);
+        }
+        await expect(el('.space-members')).toContainText('Rae');
+        await expect(tab('people').locator('small')).toHaveText('1');
+        await page.getByLabel('Project view',{exact:true}).selectOption('overview');
+        await expect(el('[data-space-link=people]')).toContainText('Rae');
+        await el('[data-space-link=triage]').click();
+        await expect(tab('triage')).toHaveAttribute('aria-current','page');
+        await expect(tab('triage').locator('small')).toHaveText(String(count));
+        await expect(page.getByLabel('Project view',{exact:true})).toHaveValue('triage');
       }
       if(key==='triage'){
         const row=el('[data-triage-open=alpha]');
@@ -268,7 +286,7 @@ try{
     await expect(el('#tg-board [data-card]')).toHaveCount(count);
     const reads=await page.evaluate(n=>window.qa.personalReads.slice(n),begin);
     expect(reads.filter(r=>['workspace','modules','cycles','labels'].includes(r.method))).toEqual([]);
-    console.log('PASS',isHost?'Host':'Guest','seven shared tabs with triage, disclosure, count, navigation, archive boundary, view and draft retention');
+    console.log('PASS',isHost?'Host':'Guest','eight shared tabs with triage, disclosure, count, navigation, archive boundary, view and draft retention');
   }
   await expect(el('main .page-content #together')).toBeVisible();
   await expect(el('#together:modal')).toHaveCount(0);
@@ -556,7 +574,7 @@ try{
       }});
     }
   }
-  console.log('PASS Single shared project and all seven tabs visible in light and dark themes');
+  console.log('PASS Single shared project and all eight tabs visible in light and dark themes');
   await button('end').click();
   await expect(el('#together')).toHaveCount(0);
   await el('.nav[data-page=settings]').click();

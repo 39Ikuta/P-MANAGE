@@ -174,7 +174,7 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
     let a = Args(args);
     Ok(match method {
         "workspace" => store.workspace(a.get("project_id")?, None),
-        "workspace_note" | "workspace_triage" => store.workspace(a.get("project_id")?, Some(a.get("op")?)),
+        "workspace_note" | "workspace_triage" | "workspace_people" => store.workspace(a.get("project_id")?, Some(a.get("op")?)),
         "creators" => store.creators(),
         "projects" => to_json(store.projects(a.get("include_archived")?)),
         "create_project" => to_json(store.create_project(a.get("name")?)),

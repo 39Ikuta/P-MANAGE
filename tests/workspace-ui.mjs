@@ -45,6 +45,12 @@ try{
           case 'lanes':return [{id:'todo',name:'To do',status:'todo'}];
           case 'workspace':return structuredClone(board);
           case 'data_version':return 1;
+          case 'workspace_people':{
+            board.people??=[];
+            if(op.kind==='person_add')board.people.push(op.name);
+            if(op.kind==='person_remove')board.people=board.people.filter(n=>n!==op.name);
+            return structuredClone(board);
+          }
           case 'workspace_triage':{
             if(op.kind!=='triage'||(board.triage?.[op.id]?.revision??0)!==op.revision) throw new Error('Review the updated record.');
             board.triage??={};
@@ -156,6 +162,53 @@ try{
     }));
   });
   await nav('home');await openProject('p1');await nav('overview');
+  await expect(loc('[data-page="triage"] small')).toHaveText('3');
+  await loc('[data-space-link=people]').click();
+  const members=loc('.space-members');
+  for(const name of ['Nica <img src=x>','Rex']){
+    await page.getByLabel('Member name').fill(name);
+    await page.getByRole('button',{name:'Add member'}).click();
+    await expect(members.locator('ul')).toContainText(name);
+  }
+  await expect(members.locator('img')).toHaveCount(0);
+  await expect(loc('[data-page=people] small')).toHaveText('2');
+  await page.getByRole('button',{name:'Remove Nica <img src=x>'}).click();
+  await page.getByLabel('Member name').fill('Nica Santos');
+  await page.getByRole('button',{name:'Add member'}).click();
+  await expect(members).toContainText('Nica Santos');
+  await expect(loc('#toast')).not.toHaveClass(/visible/);
+  await page.screenshot({path:output+'/people.png'});
+  await nav('overview');
+  await expect(loc('[data-space-link=people]')).toContainText('Rex');
+  await action('collapse-sidebar').click();
+  const projectView=page.getByLabel('Project view',{exact:true});
+  await projectView.selectOption('people');
+  await expect(members).toContainText('Rex');
+  await expect(loc('#app-sidebar')).toBeHidden();
+  await projectView.selectOption('overview');
+  await action('expand-sidebar').click();
+  await page.setViewportSize({width:1300,height:890});
+  await expect(loc('#toast')).not.toHaveClass(/visible/);
+  await expect(loc('[data-page=archive]')).toBeInViewport();
+  await page.screenshot({path:output+'/space-overview.png'});
+  await page.setViewportSize({width:1000,height:640});
+  await projectView.selectOption('archive');
+  await expect(loc('[data-page=archive]')).toBeInViewport({ratio:1});
+  await projectView.selectOption('overview');
+  await expect(loc('[data-space-link=triage]')).toContainText('3 need triage');
+  await loc('[data-space-link=triage]').click();
+  await expect(loc('[data-triage-open]')).toHaveCount(3);
+  await nav('people');
+  await page.evaluate(()=>window.qa.confirm=false);
+  await page.getByRole('button',{name:'Remove Rex'}).click();
+  await expect(members).toContainText('Rex');
+  await page.evaluate(()=>window.qa.confirm=true);
+  await page.getByRole('button',{name:'Remove Rex'}).click();
+  await expect(members.locator('ul')).not.toContainText('Rex');
+  await expect(members.getByRole('status')).toHaveText('Removed Rex');
+  await expect(loc('[data-page=people] small')).toHaveText('1');
+  await nav('overview');
+  console.log('PASS Project members, escaped names, confirmation, independent triage counts and navigation');
   await expect(loc('.db-outlook')).toHaveAttribute('data-projection','forecast');
   await expect(loc('.db-outlook')).toContainText('14 days remaining');
   await expect(loc('.db-ring strong')).toHaveText('50%');

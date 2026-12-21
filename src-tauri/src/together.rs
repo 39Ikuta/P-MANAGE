@@ -286,6 +286,8 @@ impl Session {
             "edit" => "updated",
             "group" => "updated project groups",
             "triage" => "updated triage for",
+            "person_add" if local => "added a project member",
+            "person_remove" if local => "removed a project member",
             "note_add" => "added a workspace note",
             "note_edit" => "edited a workspace note",
             "note_delete" => "deleted a workspace note",
@@ -312,7 +314,7 @@ impl Session {
                     CoreError::NotFound { .. } => "This card changed. Refresh the board.".into(),
                     _ => "Could not save on the host.".into(),
                 })?;
-        if kind.starts_with("note_") || kind == "group" {
+        if kind.starts_with("note_") || kind.starts_with("person_") || kind == "group" {
             drop(_guard);
             self.publish(snapshot, format!("{actor} {verb}"));
             return Ok(());

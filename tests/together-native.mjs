@@ -247,7 +247,7 @@ try{
  if(publicCheck&&process.env.PMT_PREVIOUS_EXE){
    const previous=await start('host',9464,process.env.PMT_PREVIOUS_EXE);
    previousVersion=await previous.evaluate(async()=>(await window.__TAURI_INTERNALS__.invoke('app_info')).version);
-   assert.ok(['0.3.0','0.4.7'].includes(previousVersion));
+   assert.ok(['0.3.0','0.4.7','0.4.8'].includes(previousVersion));
    legacy=await db(previous,'create_project',{name:'Upgrade fixture'});
    const [lane]=await db(previous,'lanes',{project_id:legacy.id});
    await db(previous,'create_task',{lane_id:lane.id,title:'Existing item',at_top:false});
@@ -259,13 +259,13 @@ try{
      const id=legacy.id;
      assert.equal((await db(a,'tasks',{project_id:id}))[0].title,'Existing item');
      await a.click('.project-nav[data-project="'+id+'"]');
-     const v9=previousVersion==='0.4.7';
-     await expect(a.locator('.task-card .task-author')).toHaveText(v9?'Created by Local user':'Created by Unknown');
+     const previousSchema={'0.3.0':8,'0.4.7':9,'0.4.8':10}[previousVersion];
+     await expect(a.locator('.task-card .task-author')).toHaveText(previousSchema>=9?'Created by Local user':'Created by Unknown');
      const backups=path.join(run,'host','backups');
-     const files=(await readdir(backups)).filter(n=>n.startsWith(v9?'before-workspace-v10-':'before-workspace-v9-'));
+     const files=(await readdir(backups)).filter(n=>n.startsWith('before-workspace-v'+(previousSchema+1)+'-'));
      assert.equal(files.length,1);
      const backup=await readFile(path.join(backups,files[0]));
-     assert.equal(backup.readUInt32BE(60),v9?9:8);
+     assert.equal(backup.readUInt32BE(60),previousSchema);
      assert.ok(backup.includes('Existing item'));
      await a.click('.nav[data-page=settings]');
      await a.fill('#display-name','Marie');await a.locator('#display-name').blur();
@@ -295,6 +295,16 @@ try{
      await a.getByLabel('Department',{exact:true}).selectOption('CorPlan');
      await expect(a.locator('[data-triage-open]')).toContainText('2027-01-15');
      ok('CorPlan intake, distinct reviewer check and follow-up preserved on local reload');
+     const before=(await db(a,'workspace',{project_id:id})).triage;
+     await a.selectOption('#project-view','people');
+     await a.getByLabel('Member name').fill('Kris');
+     await a.getByRole('button',{name:'Add member'}).click();
+     await expect(a.locator('.space-members li')).toContainText('Kris');
+     await a.reload();await a.click('.project-nav[data-project="'+id+'"]');
+     await a.selectOption('#project-view','overview');
+     await expect(a.locator('[data-space-link=people]')).toContainText('Kris');
+     assert.deepEqual((await db(a,'workspace',{project_id:id})).triage,before);
+     ok('Member saved after upgrade and reload without altering a triage record');
    }
    const project=await db(a,'create_project',{name:'Local only'});
    await a.reload();await a.click('[data-action=together]');await btn(a,'host-form').click();
@@ -464,6 +474,19 @@ try{
    await expect(sharedTab(p,'work').locator('small')).toHaveText('1');
    await sharedTab(p,'overview').click();
    await expect(p.locator('#tg-board')).toContainText('Work by status');
+   await p.click('[data-space-link=people]');
+   if(p===a){
+     await p.getByLabel('Member name').fill('Kris');
+     await p.getByRole('button',{name:'Add member'}).click();
+   }else{
+     await expect(p.getByLabel('Member name')).toHaveCount(0);
+     await assert.rejects(cmd(p,'save',{op:{kind:'person_remove',name:'Kris'}}));
+   }
+   await expect(p.locator('.space-members li')).toContainText('Kris');
+   await p.selectOption('#project-view','overview');
+   await expect(p.locator('[data-space-link=people]')).toContainText('Kris');
+   await p.click('[data-space-link=triage]');
+   await expect(p.locator('[data-triage-open]')).toHaveCount(1);
    for(const [key,name] of [['labels','Supplies'],['modules','Purchasing'],['cycles','Planning cycle']]){
     await sharedTab(p,key).click();
     await expect(sharedTab(p,key)).toHaveAttribute('aria-current','page');
@@ -483,7 +506,7 @@ try{
    await sharedTab(p,'work').click();
    await card(p,'Order supplies').waitFor();
   }
-  ok('Both shared sidebars expand, select all seven sections, open associated work, and keep host archives private');
+  ok('Both shared sidebars expand, select all eight sections, open associated work, and keep host archives private');
  }
  if(!process.env.PMT_BENCH){
    for(const [section,name] of [['labels','To review'],['modules','Field office']]){
@@ -632,7 +655,17 @@ try{
   await expect(row).toHaveAttribute('data-state','done');
   await expect(row).toContainText('Finished');
   await expect(a.locator('.db-ring strong')).toHaveText('50%');
-  await a.locator('.dashboard').screenshot({path:path.join(run,'dashboard.png')});
+  // A live peer update may replace the summary between Playwright's layout and capture.
+  const captureLiveSummary=async (page,selector,name)=>{
+    const section=page.locator(selector);
+    const options={path:path.join(run,name)};
+    try {await section.screenshot(options);}
+    catch(error){
+      if(!String(error).includes('not attached'))throw error;
+      await section.screenshot(options);
+    }
+  };
+  await captureLiveSummary(a,'.dashboard','dashboard.png');
   await sharedTab(a,'triage').click();
   await expect(intake(a)).toContainText('Work completed');
   await intake(a).click();
@@ -646,7 +679,7 @@ try{
   await triage(a).getByRole('button',{name:'Cancel'}).click();
   ok('Completed work remains pending until checked, then retains evidence in closed triage');
   await sharedTab(a,'overview').click();
-  await b.locator('.gantt').screenshot({path:path.join(run,'gantt.png')});
+  await captureLiveSummary(b,'.gantt','gantt.png');
   await row.click();
   await b.selectOption('#tg-task [name=lane_id]',lanes[0].id);
   await b.click('#tg-task [type=submit]');
@@ -717,6 +750,7 @@ try{
  assert.ok(tasks.some(t=>t.notes==='Host revision'));
  const workspace=await db(reopened,'workspace',{project_id});
  assert.equal(workspace.notes[0].body,'Meet Friday');
+ if(!process.env.PMT_BENCH)assert.deepEqual(workspace.people,['Kris']);
  if(!process.env.PMT_BENCH) assert.equal(workspace.triage[order.id].fields.evidence,'DOC-78');
  assert.ok(Object.values(workspace.creators).includes('Ben'));
  ok('Revocation, guest personal workspace unchanged and host restart persistence');
